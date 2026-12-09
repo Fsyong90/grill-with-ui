@@ -4,6 +4,20 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>grill</title>
+<!-- Notebook look (light theme): handwritten headings and IBM Plex. Loaded without blocking the
+     page; offline, or with the request blocked, the system fonts below take over. -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+<script>
+// The light theme wears the notebook look; the dark theme keeps the classic one. Set before the
+// first paint so the page never flashes the other look.
+(function () {
+  var t = document.documentElement.dataset.theme;
+  var dark = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.look = dark ? "classic" : "notebook";
+})();
+</script>
 <style>
   :root {
     color-scheme: light dark;
@@ -286,6 +300,131 @@
     .dot.working { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
     #finish.ready { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
   }
+  /* ---- Notebook look ----
+     The light theme, drawn like a page of a dotted notebook: cream paper, ink outlines, hard
+     offset shadows, slightly uneven corners, a handwritten face for headings, and four pastel
+     markers with one job each: yellow = act (Send, the selected question), blue = recommended,
+     green = answered, peach = staged or needs care. Everything sits under
+     :root[data-look="notebook"], which the page sets whenever the effective theme is light, so
+     the dark theme and every layout rule above stay as they were. */
+  :root[data-look="notebook"] {
+    --nb-paper: #fbfaf5; --nb-surface: #ffffff; --nb-surface-2: #f3f1e9; --nb-line: #cfcab9;
+    --nb-blue: #c8defb; --nb-blue-ink: #1b4d8c; --nb-yellow: #ffe68c; --nb-yellow-ink: #6b5000;
+    --nb-peach: #ffcdb0; --nb-peach-ink: #8f3209; --nb-green: #c3eac7; --nb-green-ink: #1c6832;
+    --nb-stroke: 2.5px;
+    --nb-shadow-sm: 2px 2px 0 0 var(--ink); --nb-shadow-md: 3px 3px 0 0 var(--ink); --nb-shadow: 4px 4px 0 0 var(--ink);
+    --nb-r-card: 16px 5px 18px 6px / 6px 18px 5px 16px; --nb-r-alt: 6px 17px 5px 15px / 15px 5px 17px 6px;
+    --nb-r-btn: 12px 20px 10px 18px / 18px 10px 20px 12px; --nb-r-pill: 24px 18px 22px 16px / 16px 22px 18px 24px;
+    --nb-r-input: 7px 11px 6px 10px / 10px 6px 11px 7px;
+    --bg: var(--nb-paper); --panel: var(--nb-surface); --ink: #161616; --ink-2: #3b3a36; --ink-3: #64625b;
+    --rule: var(--nb-line); --hover: var(--nb-surface-2);
+    --accent: var(--nb-blue-ink); --accent-soft: var(--nb-blue); --accent-line: var(--nb-blue-ink);
+    --ok: var(--nb-green-ink); --ok-soft: var(--nb-green); --ok-deep: #14502a; --ok-pulse: #2f8a4a;
+    --stage: var(--nb-peach-ink); --stage-soft: var(--nb-peach); --stage-line: var(--ink); --warn-soft: var(--nb-peach);
+    --on-fill: #ffffff;
+    --careful: var(--nb-peach-ink); --careful-soft: var(--nb-peach); --careful-line: var(--ink);
+    --taste: #4f3d7a; --taste-soft: #e6defa; --taste-line: var(--ink);
+    --check-ink: var(--nb-yellow-ink); --skim-ink: var(--ink-2);
+    --chip-g-bg: var(--nb-green); --chip-g-ink: var(--nb-green-ink); --chip-g-line: var(--nb-green-ink);
+    --chip-x-bg: var(--nb-yellow); --chip-x-ink: var(--nb-yellow-ink); --chip-x-line: var(--nb-yellow-ink);
+    --chip-p-bg: var(--nb-peach); --chip-p-ink: var(--nb-peach-ink); --chip-p-line: var(--nb-peach-ink);
+    --serif: "Kalam", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    body { background-image: radial-gradient(circle at 2px 2px, #dcd7c8 1.1px, transparent 1.3px); background-size: 24px 24px; }
+    ::selection { background: var(--nb-yellow); }
+    :focus-visible { outline: 3px dashed var(--nb-blue-ink); outline-offset: 2px; }
+    code, .md pre code { font-family: var(--mono); }
+
+    #banner { color: var(--ink); border-bottom: var(--nb-stroke) solid var(--ink); font-weight: 500; }
+    #banner.done { color: var(--ink); }
+    header { border-bottom: var(--nb-stroke) solid var(--ink); }
+    header h1 { font-weight: 700; font-size: 25px; line-height: 1.1; }
+    .dot { box-shadow: 0 0 0 1.5px var(--ink); } .dot.unheard { box-shadow: inset 0 0 0 1.5px var(--stage), 0 0 0 1.5px var(--ink); }
+    #progress { height: 3px; bottom: -3px; }
+    .info { border-width: 1.5px; font-style: normal; }
+    .info::after, #terms, #levels { border: var(--nb-stroke) solid var(--ink); border-radius: var(--nb-r-alt); box-shadow: var(--nb-shadow); }
+    .term { border-bottom: 1.5px dashed var(--rule); } .term b { font-weight: 700; font-size: 17px; }
+    .lv-row { border-bottom: 1.5px dashed var(--rule); }
+
+    button { font-weight: 600; border: 2px solid var(--ink); border-radius: var(--nb-r-btn); box-shadow: var(--nb-shadow-sm); transition: transform .12s, box-shadow .12s; }
+    button:hover { border-color: var(--ink); transform: translate(-1px, -1px); box-shadow: var(--nb-shadow-md); }
+    button:active { transform: translate(2px, 2px); box-shadow: 0 0 0 0 var(--ink); }
+    button.primary, button.primary:hover { background: var(--nb-yellow); border-color: var(--ink); color: var(--ink); box-shadow: var(--nb-shadow-md); }
+    button:disabled, button.primary:disabled, #finish:disabled, #explore:disabled, #visualize:disabled { background: var(--nb-surface-2); border-color: var(--ink-3); color: var(--ink-3); box-shadow: none; transform: none; cursor: not-allowed; }
+    #finish.ready, #finish-yes.ready { background: var(--nb-green); border-color: var(--ink); color: var(--ink); }
+    #finish.ready { animation: nb-ready 1.2s ease-in-out infinite; }
+    #finish.ready:hover, #finish-yes.ready:hover { background: var(--nb-green); border-color: var(--ink); }
+    textarea { border: 2px solid var(--ink); border-radius: var(--nb-r-input); }
+    textarea:focus { border-color: var(--ink); box-shadow: 3px 3px 0 0 var(--nb-blue-ink); }
+    textarea::placeholder { color: var(--ink-3); }
+    #subagent-opt input { accent-color: var(--ink); }
+
+    nav { border-right: var(--nb-stroke) solid var(--ink); }
+    nav .note { border: 2px solid var(--ink); border-radius: var(--nb-r-alt); box-shadow: var(--nb-shadow-sm); background: var(--nb-yellow); color: var(--ink); }
+    nav .round { font-weight: 600; } nav .round.current { color: var(--ink); }
+    .item { border-bottom: 1.5px dashed transparent; }
+    .item.selected { background: var(--nb-yellow); box-shadow: inset 4px 0 0 var(--ink); }
+    .item .id { font-family: var(--mono); }
+    .item .mark.open, .item .mark.reopened { color: var(--nb-blue-ink); }
+
+    main { background: transparent; }
+    #visual { border-right: var(--nb-stroke) solid var(--ink); }
+    #visual-strip { border-bottom: 2px solid var(--ink); }
+    .card { max-width: 760px; background: var(--nb-surface); border: var(--nb-stroke) solid var(--ink); border-radius: var(--nb-r-card); box-shadow: var(--nb-shadow); padding: 24px 26px 26px; }
+    .card h2 { font-weight: 700; font-size: 32px; line-height: 1.12; }
+    .crumb { font-family: var(--mono); }
+    .imp { border: 1.5px solid var(--ink); border-radius: var(--nb-r-pill); }
+    .imp.check { background: var(--nb-yellow); } .imp.skim { background: var(--nb-surface-2); }
+    .opt { border: 2px solid var(--ink); border-radius: var(--nb-r-alt); box-shadow: var(--nb-shadow-sm); transition: transform .12s, box-shadow .12s; }
+    .opt:nth-child(even) { border-radius: var(--nb-r-card); }
+    .opt:hover { border-color: var(--ink); transform: translate(-1px, -1px); box-shadow: var(--nb-shadow-md); }
+    .opt .k { font-weight: 700; font-size: 22px; line-height: 1; color: var(--ink); }
+    .opt .tag { font-weight: 600; }
+    .opt.rec { background: var(--nb-blue); border-color: var(--ink); }
+    .opt.lean { background: var(--taste-soft); border-color: var(--ink); }
+    .opt.chosen { background: var(--nb-green); border-color: var(--ink); }
+    .opt.text-answer:hover { border-color: var(--ink); transform: none; box-shadow: var(--nb-shadow-sm); }
+    .opt.staged { background: var(--nb-peach); border-color: var(--ink); box-shadow: var(--nb-shadow-md); }
+    .opt.staged .k, .opt.staged .tag { color: var(--nb-peach-ink); }
+    .opt.pending { border-color: var(--ink); border-style: dashed; box-shadow: none; }
+    .locked .opt:hover { border-color: var(--ink); transform: none; box-shadow: var(--nb-shadow-sm); }
+    .chip { border-width: 1.5px; border-radius: var(--nb-r-pill); font-weight: 600; }
+    .why { border-left: 4px solid var(--nb-blue-ink); padding-left: 12px; } .why.lean { border-left-color: var(--taste); }
+    .staged-line, .pending-line { font-weight: 500; }
+    .links a { text-decoration: underline dashed; text-underline-offset: 3px; }
+
+    .md pre { border: 1.5px solid var(--ink); border-radius: var(--nb-r-input); background: var(--nb-surface-2); }
+    .md table { border: 2px solid var(--ink); background: var(--nb-surface); }
+    .md th { background: var(--nb-surface-2); border-bottom: 2px solid var(--ink); padding: 7px 12px; }
+    .md td { border-bottom: 1.5px dashed var(--rule); padding: 7px 12px; }
+    .md tbody tr:last-child td { border-bottom: 0; }
+
+    aside { border-left: var(--nb-stroke) solid var(--ink); background: var(--nb-surface); }
+    aside .head h3 { color: var(--ink-2); }
+    aside .head .sub { font-weight: 700; font-size: 19px; line-height: 1.2; }
+    .msg, .empty-thread, .explore-head, .explore-wait { border-top: 1.5px dashed var(--rule); }
+    .msg .who { font-weight: 600; } .msg.agent .who { color: var(--nb-blue-ink); }
+    .msg.staged { border: 2px solid var(--ink); border-radius: var(--nb-r-alt); box-shadow: var(--nb-shadow-sm); margin: 10px -6px 4px; }
+    .procon th { border-bottom: 2px solid var(--ink); } .procon td { border-bottom: 1.5px dashed var(--rule); }
+    .procon td.k { font-weight: 700; color: var(--ink); } .procon .con li::marker { color: var(--nb-peach-ink); }
+    aside .compose { border-top: 2px solid var(--ink); background: var(--nb-surface-2); }
+    .shots img { border: 2px solid var(--ink); border-radius: var(--nb-r-input); box-shadow: var(--nb-shadow-sm); }
+    .attach-error { color: var(--nb-peach-ink); font-weight: 500; }
+
+    footer { border-top: var(--nb-stroke) solid var(--ink); }
+    footer .warn { color: var(--nb-peach-ink); font-weight: 500; }
+
+    @media (max-width: 760px) {
+      nav { border-right: 0; border-bottom: var(--nb-stroke) solid var(--ink); }
+      aside { border-left: 0; border-top: var(--nb-stroke) solid var(--ink); }
+      .card { padding: 18px 16px 20px; box-shadow: var(--nb-shadow-md); } .card h2 { font-size: 25px; }
+      #visual { border-right: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) { button:hover, button:active, .opt:hover { transform: none; } }
+  }
+  @keyframes nb-ready { 50% { background-color: #ffe68c; } }
 </style>
 </head>
 <body>
@@ -938,8 +1077,14 @@ $("levels-toggle").onclick = () => { $("terms").classList.remove("show"); $("lev
 // ---- theme: data-theme forces light/dark; "system" follows the OS via light-dark() ----
 const THEMES = ["system", "light", "dark"];
 let theme = document.documentElement.dataset.theme || "system";
+// The notebook look belongs to the light theme only, so it follows the effective theme: the
+// chosen one, or the OS setting while the choice is "system".
+const prefersDark = matchMedia("(prefers-color-scheme: dark)");
+const applyLook = () => { document.documentElement.dataset.look = theme === "dark" || (theme === "system" && prefersDark.matches) ? "classic" : "notebook"; };
+prefersDark.addEventListener("change", applyLook);
 const applyTheme = () => {
   document.documentElement.dataset.theme = theme;
+  applyLook();
   const b = $("theme-toggle");
   b.dataset.mode = theme;
   b.title = b.ariaLabel = `Theme: ${theme} — click to change`;

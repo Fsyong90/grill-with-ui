@@ -229,6 +229,19 @@ with an opaque origin, even when opened in a separate tab. They cannot read the 
 session responses or submit an accepted Send. This sandbox does not disable networking;
 the [visual brief](visual-brief.md#the-file) defines the artifact's offline requirements.
 POST bodies over 1 MB on `/send` and `/theme` are refused with 413.
+`/attach` takes one image up to 5 MB (PNG, JPEG, WebP or GIF, decided by the file's first bytes,
+never the client's header), stores it under a name the server mints, and `/attachment/<name>`
+serves only those names, with `nosniff` and a sandbox policy.
+
+### Look
+
+The light theme wears a notebook look: dotted paper, ink outlines, hard shadows, a handwritten
+face for headings, and four pastel markers with one job each (yellow: act, blue: recommended,
+green: answered, peach: staged or needs care). The dark theme keeps the classic look. The
+notebook asks Google Fonts for Kalam and IBM Plex without blocking the page; offline, or with
+that request blocked, system fonts take over and nothing else changes.
+
+![The notebook look: a question with a table, a staged answer and a staged screenshot](docs/notebook-look.png)
 
 `GRILL_HOME` overrides `~/.grill-with-ui`.
 

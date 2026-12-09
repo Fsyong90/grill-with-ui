@@ -58,13 +58,14 @@ const capture = async (name) => { if (evidence) await page.screenshot({ path: jo
 // WCAG contrast of two colours as the page resolves them under a theme (light-dark() included).
 // fg and bg are [selector, computed-style property]. One synchronous evaluate: nothing repaints.
 const contrast = (theme, fg, bg) => page.evaluate(([theme, fg, bg]) => {
-  const root = document.documentElement, was = root.dataset.theme; root.dataset.theme = theme;
+  // data-look follows the theme (the page's applyLook does this on a real toggle): the light theme wears the notebook look.
+  const root = document.documentElement, was = root.dataset.theme, look = root.dataset.look; root.dataset.theme = theme; root.dataset.look = theme === "dark" ? "classic" : "notebook";
   const lum = ([sel, prop]) => {
     const x = document.createElement("canvas").getContext("2d"); x.fillStyle = getComputedStyle(document.querySelector(sel))[prop]; x.fillRect(0, 0, 1, 1);
     const [r, g, b] = [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-  const a = lum(fg), b = lum(bg); root.dataset.theme = was;
+  const a = lum(fg), b = lum(bg); root.dataset.theme = was; root.dataset.look = look;
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }, [theme, fg, bg]);
 const readable = async (fg, bg, min) => { const r = [await contrast("light", fg, bg), await contrast("dark", fg, bg)]; return { ok: r.every((x) => x >= min), extra: `light ${r[0].toFixed(2)}:1, dark ${r[1].toFixed(2)}:1, need ${min}:1` }; };
@@ -89,7 +90,13 @@ try {
   check("send disabled with nothing staged", await page.locator("#send").isDisabled());
   check("no Accept button (clicking the recommended option is the accept)", await page.locator("#accept").count() === 0);
   check("explore button sits next to the title", await page.locator(".title-row #explore").count() === 1 && (await page.locator("#explore").textContent()) === "Explore deeper");
-  check("system fonts only (no Google Fonts link)", (await page.content()).includes("fonts.googleapis") === false);
+  // The notebook look asks for web fonts, but never waits for them: the stylesheet loads as
+  // media="print" (switched to "all" on load), and every font stack ends in system fonts.
+  check("web fonts never block the page and every stack falls back to system fonts", await page.evaluate(() => {
+    const link = document.querySelector('link[rel="stylesheet"][href*="fonts.googleapis"]');
+    const cs = getComputedStyle(document.documentElement);
+    return !!link && link.hasAttribute("onload") && cs.getPropertyValue("--sans").includes("system-ui") && cs.getPropertyValue("--serif").includes("cursive") && cs.getPropertyValue("--mono").includes("ui-monospace");
+  }) && (await (await fetch(url)).text()).includes('<link rel="stylesheet" media="print" onload="this.media=\'all\'" href="https://fonts.googleapis.com'));
   const geo = await page.evaluate(() => { const r = (sel) => document.querySelector(sel).getBoundingClientRect(); return { main: r("main"), footer: r("footer"), h: innerHeight }; });
   check("layout fills the viewport (content row stretches, footer sits at the bottom)", Math.abs(geo.footer.bottom - geo.h) < 2 && Math.abs(geo.main.bottom - geo.footer.top) < 2 && geo.main.height > 600, JSON.stringify(geo));
   check("no intent line when the session has none", await page.locator("#intent.show").count() === 0);
@@ -124,9 +131,12 @@ try {
   const mode = () => page.locator("#theme-toggle").getAttribute("data-mode");
   const isDark = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor.match(/\d+/g).slice(0, 3).reduce((n, v) => n + Number(v), 0) < 384);
   const cycle = async () => { const r = page.waitForResponse((x) => x.url().endsWith("/theme") && x.request().method() === "POST"); await page.locator("#theme-toggle").click(); return (await r).status(); };
-  await page.emulateMedia({ colorScheme: "dark" });
+  // The light theme wears the notebook look, the dark theme the classic one; under "system" the look follows the OS.
+  const lookIs = (v) => page.waitForFunction((v) => document.documentElement.dataset.look === v, v);
+  check("look: a light page starts in the notebook look", (await page.locator("html").getAttribute("data-look")) === "notebook");
+  await page.emulateMedia({ colorScheme: "dark" }); await lookIs("classic");
   check("theme: system follows a dark OS", (await mode()) === "system" && await isDark());
-  await page.emulateMedia({ colorScheme: "light" });
+  await page.emulateMedia({ colorScheme: "light" }); await lookIs("notebook");
   check("theme: system follows a light OS", !(await isDark()));
   await page.emulateMedia({ colorScheme: "dark" });
   check("theme: first click forces light over a dark OS", (await cycle()) === 200 && (await mode()) === "light" && !(await isDark()));
@@ -199,7 +209,7 @@ try {
   await page.locator(".crumb a[data-go='q1']").click();
   check("deps link navigates to q1", (await page.locator(".item.selected .id").textContent()) === "Q1");
   check("chosen option is filled green with a circle check on the right, no Answered line", await page.locator(".opt.chosen").count() === 1 && (await page.locator(".opt.chosen .k").textContent()) === "B" && await page.locator(".opt.chosen .check svg circle").isVisible() && await page.locator(".opt.rec .check").isHidden() && await page.locator(".answered-line").count() === 0);
-  check("chosen option background is the green fill", (await page.locator(".opt.chosen").evaluate((el) => getComputedStyle(el).backgroundColor)) === "rgb(227, 238, 229)");
+  check("chosen option background is the green fill", (await page.locator(".opt.chosen").evaluate((el) => getComputedStyle(el).backgroundColor)) === "rgb(195, 234, 199)");
   check("answered card dims everything but the chosen box", await page.locator(".card.picked").count() === 1 && Number(await page.locator(".opt.rec").evaluate((el) => getComputedStyle(el).opacity)) < 0.6 && (await page.locator(".opt.chosen").evaluate((el) => getComputedStyle(el).opacity)) === "1");
   check("sidebar shows a circle check for answered questions", await page.locator(".item", { hasText: "Q1" }).locator(".mark.answered svg circle").count() === 1 && await page.locator(".item", { hasText: "Q3" }).locator(".mark svg").count() === 0);
   check("q1 thread has 2 messages", await page.locator("aside .msg").count() === 2);
@@ -327,7 +337,7 @@ try {
   await page.locator(".item", { hasText: "Q3" }).click();
   check("pros/cons table renders in the discussion panel, one row per option", await page.locator("aside table.procon tbody tr").count() === 3 && (await page.locator("aside table.procon").textContent()).includes("Balanced") && (await page.locator("aside table.procon td.k.rec").textContent()) === "B");
   check("explore button offers to explore again once a table exists (exploring state cleared by handled)", (await page.locator("#explore").textContent()) === "Explore again" && await page.locator("#explore").isEnabled());
-  check("Recommended tag turns green on the chosen box", (await page.locator(".opt.chosen.rec .tag").evaluate((el) => getComputedStyle(el).color)) === "rgb(61, 107, 74)");
+  check("Recommended tag turns green on the chosen box", (await page.locator(".opt.chosen.rec .tag").evaluate((el) => getComputedStyle(el).color)) === "rgb(28, 104, 50)");
   await page.locator(".item", { hasText: "Q4" }).click();
   check("free-text answer shows as a green chosen box with a check", await page.locator(".opt.chosen.text-answer").count() === 1 && (await page.locator(".opt.chosen.text-answer").textContent()).includes("Short and sweet") && await page.locator(".opt.chosen.text-answer .check").isVisible());
 
@@ -660,19 +670,20 @@ try {
 
   // dark mode: new colours are light-dark() pairs; the dark highlight is a neutral off-white, Decide carefully keeps the red
   const colorIn = (theme, sel, prop) => page.evaluate(([theme, sel, prop]) => {
-    const r = document.documentElement, was = r.dataset.theme; r.dataset.theme = theme;
-    const v = getComputedStyle(document.querySelector(sel))[prop]; r.dataset.theme = was; return v;
+    const r = document.documentElement, was = r.dataset.theme, look = r.dataset.look; r.dataset.theme = theme; r.dataset.look = theme === "dark" ? "classic" : "notebook";
+    const v = getComputedStyle(document.querySelector(sel))[prop]; r.dataset.theme = was; r.dataset.look = look; return v;
   }, [theme, sel, prop]);
-  const vars = await page.evaluate(() => ["--careful", "--careful-soft", "--careful-line", "--taste", "--taste-soft", "--taste-line", "--accent-soft", "--accent-line", "--stage-line", "--check-ink", "--skim-ink",
+  // Read under the classic look: the notebook look replaces these with its own light values.
+  const vars = await page.evaluate(() => { const r = document.documentElement, look = r.dataset.look; r.dataset.look = "classic"; const left = ["--careful", "--careful-soft", "--careful-line", "--taste", "--taste-soft", "--taste-line", "--accent-soft", "--accent-line", "--stage-line", "--check-ink", "--skim-ink",
     "--chip-g-bg", "--chip-g-ink", "--chip-g-line", "--chip-x-bg", "--chip-x-ink", "--chip-x-line", "--chip-p-bg", "--chip-p-ink", "--chip-p-line"]
-    .filter((v) => !getComputedStyle(document.documentElement).getPropertyValue(v).includes("light-dark(")));
+    .filter((v) => !getComputedStyle(document.documentElement).getPropertyValue(v).includes("light-dark(")); r.dataset.look = look; return left; });
   check("dark mode: every new colour is a light-dark() variable", vars.length === 0, vars.join(", "));
   await page.locator('.item[data-q="q9"]').click();
   const accDark = await colorIn("dark", ".opt.rec", "borderTopColor"), accLight = await colorIn("light", ".opt.rec", "borderTopColor");
-  check("dark mode: the highlight colour is the neutral off-white; light mode keeps the terracotta", accDark === "rgb(217, 209, 195)" && accLight === "rgb(154, 58, 38)", `${accDark} / ${accLight}`);
+  check("dark mode: the highlight colour is the neutral off-white; the notebook outlines the recommended option in ink", accDark === "rgb(217, 209, 195)" && accLight === "rgb(22, 22, 22)", `${accDark} / ${accLight}`);
   const carDark = await colorIn("dark", ".imp.careful", "color"), carLight = await colorIn("light", ".imp.careful", "color");
-  check("dark mode: Decide carefully keeps its own red", carDark === "rgb(224, 120, 92)" && carLight === "rgb(154, 58, 38)", `${carDark} / ${carLight}`);
-  check("dark mode: chip tints switch to the dark pairs", (await colorIn("dark", ".chip.g", "backgroundColor")) === "rgb(31, 43, 34)" && (await colorIn("light", ".chip.g", "backgroundColor")) === "rgb(227, 238, 229)");
+  check("dark mode: Decide carefully keeps its own red", carDark === "rgb(224, 120, 92)" && carLight === "rgb(143, 50, 9)", `${carDark} / ${carLight}`);
+  check("dark mode: chip tints switch to the dark pairs", (await colorIn("dark", ".chip.g", "backgroundColor")) === "rgb(31, 43, 34)" && (await colorIn("light", ".chip.g", "backgroundColor")) === "rgb(195, 234, 199)");
   for (const [sel, name] of [[".chip.g", "good"], [".chip.x", "mixed"], [".chip.p", "poor"]]) {
     cr = await readable([sel, "color"], [sel, "backgroundColor"], 4.5);
     check(`dark mode: ${name} text is readable in both themes`, cr.ok, cr.extra);
