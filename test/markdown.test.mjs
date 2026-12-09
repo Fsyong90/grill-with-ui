@@ -2,7 +2,7 @@
 // Seam: pure md(text) -> safe HTML. No DOM, no server.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { md } from "../markdown.mjs";
+import { md, mdBlock } from "../markdown.mjs";
 
 test("backticks render as code and HTML is escaped", () => {
   assert.equal(md("Use `code` here"), "Use <code>code</code> here");
@@ -92,4 +92,37 @@ test("links open in a new tab", () => {
     md("[docs](https://example.com)"),
     /target="_blank" rel="noopener noreferrer"/
   );
+});
+
+test("mdBlock: blank lines split paragraphs; a single newline stays inside one", () => {
+  assert.equal(mdBlock("first\n\nsecond\nline"), "<p>first</p><p>second\nline</p>");
+  assert.equal(mdBlock(""), "");
+  assert.equal(mdBlock(null), "");
+});
+
+test("mdBlock: bullet and numbered lists, with inline formatting in the items", () => {
+  assert.equal(mdBlock("- a\n- **b**"), "<ul><li>a</li><li><strong>b</strong></li></ul>");
+  assert.equal(mdBlock("1. one\n2. two"), "<ol><li>one</li><li>two</li></ol>");
+  assert.equal(mdBlock("intro\n- item\nafter"), "<p>intro</p><ul><li>item</li></ul><p>after</p>");
+  assert.equal(mdBlock("2 * 3 * 4 equals 24"), "<p>2 * 3 * 4 equals 24</p>");
+});
+
+test("mdBlock: fenced code is escaped and never formatted; an unclosed fence runs to the end", () => {
+  assert.equal(mdBlock("```\na < b **c**\n```"), "<pre><code>a &lt; b **c**</code></pre>");
+  assert.equal(mdBlock("```js\nx"), "<pre><code>x</code></pre>");
+});
+
+test("mdBlock: a pipe table needs a header and a rule; rows are cut or padded to the header", () => {
+  assert.equal(
+    mdBlock("| A | B |\n|---|---|\n| 1 | `2` |\n| only |\n| x | y | z |"),
+    '<div class="md-table"><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody>'
+    + "<tr><td>1</td><td><code>2</code></td></tr><tr><td>only</td><td></td></tr><tr><td>x</td><td>y</td></tr></tbody></table></div>"
+  );
+  assert.equal(mdBlock("a | b\nnext"), "<p>a | b\nnext</p>");
+  assert.equal(mdBlock("| a \\| b |\n|---|"), '<div class="md-table"><table><thead><tr><th>a | b</th></tr></thead><tbody></tbody></table></div>');
+});
+
+test("mdBlock: HTML is escaped in every block", () => {
+  const html = mdBlock("<img src=x onerror=1>\n\n- <b>\n\n| <i> |\n|---|\n| <u> |\n\n```\n<s>\n```");
+  assert.ok(!/<(img|b|i|u|s)[ >]/.test(html), html);
 });

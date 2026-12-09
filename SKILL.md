@@ -89,7 +89,7 @@ node $SKILL/server.mjs patch --session <session> <<'GRILL_PATCH'
       { "who": "user", "text": "Why not keep staged answers in localStorage?", "at": "2026-09-18T21:39:58Z" },
       { "who": "agent", "text": "localStorage is per browser profile, so a second browser or a cleared profile loses them. The session folder survives both, at the cost of one more file." } ] },
     { "id": "q7", "round": 4, "deps": ["q2"], "title": "Who owns the retry budget?",
-      "body": "With the server-side queue settled in Q2, retries need an owner.",
+      "body": "With the server-side queue settled in Q2, retries need an owner.\n\n- A retry that nobody counts can loop forever.\n- The count must survive an app restart.",
       "level": "check", "levelReason": "high stakes, clear answer",
       "options": [ { "k": "A", "text": "Each queue row counts its own retries",
                      "ratings": { "ux": "good", "correct": "good", "risk": "mixed", "cost": "good" } },
@@ -237,8 +237,17 @@ decisions in order:
 - Every question has a `title`, a `body` that states what hangs on it, lettered `options`
   (two to four), and `rec` with the recommended option and a one-paragraph `why` that names
   the trade-off. A question with no sensible options has `options: []` and `rec.text`.
-- The page renders inline markdown only: bold, italics, `code`, and http(s) links. Block
-  markdown (lists, tables, headings, code blocks) shows as raw text, so write prose.
+- Write every `body` to be scanned, never as one dense paragraph. Open with one sentence that
+  states the decision, then leave a blank line and lay out what hangs on it: a short bullet
+  list for constraints or findings, a table when the options are compared on the same few
+  points, a fenced code block for a snippet. Keep it short; structure replaces prose, it does
+  not add to it.
+- The page renders block markdown in a question's `body` and in your thread replies:
+  paragraphs (split on a blank line), `- ` bullet lists, `1. ` numbered lists, fenced code
+  blocks, and pipe tables (a header row, a `|---|---|` rule, then rows). Everywhere else
+  (`title`, option `text`, `rec.why`, terms, explore rows) it renders inline markdown only:
+  bold, italics, `code`, and http(s) links. Headings and nested lists show as raw text. In a
+  JSON patch a line break is `\n`.
 - Every question has a `level`, how much of the user's attention it deserves, from
   **stakes** (how costly a wrong pick is: hard to reverse, far-reaching) and **closeness**
   (how near the call is between the options), plus a `levelReason` saying which drove it:
