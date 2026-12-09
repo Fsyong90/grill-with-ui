@@ -181,6 +181,15 @@ described there, then return to listening.
      `{who:"user", text, at}` (the send's `at`), then your reply `{who:"agent", text}`.
      Answer the question asked, with your reasoning; a thread message never answers the
      question itself.
+   - `image` → a screenshot the user attached to that question. Open the file at the
+     action's `path` with your file-reading tool and look at it before you reply; never
+     answer from the file name. Append `{who:"user", text:"(screenshot)", images:[name], at}`
+     (the action's `name`, the send's `at`) to the question's `thread`. When the same send
+     also carries a `thread` message for that question, the screenshot illustrates it: put
+     `images` on that user message instead and write one reply for both. Otherwise reply
+     `{who:"agent", text}` with what you see in it and what it changes for this question.
+     A screenshot never answers the question by itself; if it changes your recommendation,
+     set a new `rec` and `updated: true`. If the file cannot be read, say so in the reply.
    - `defer` → `status: "deferred"`. `reopen` → `status: "reopened"`, `answer: null`.
    - `explore` → set the question's `explore`: `{ rows: [{ option, pros: [...], cons: [...] }] }`,
      one row per option in order, two to four pros and two to four cons each, specific to this
@@ -529,7 +538,7 @@ below. For the Your-call rule, see Interview method; when changing a rated quest
     "status": "open|answered|deferred|reopened", "durable": false, "updated": false,
     "answer": { "kind": "accept|option|text", "option": "A", "text": "…" },  // multi: { "kind": "accept|option", "options": ["A","C"] }
     "explore": { "at": "ISO", "rows": [{ "option": "A", "pros": ["…"], "cons": ["…"] }] },  // after an explore action
-    "thread": [{ "who": "user|agent", "text": "…", "at": "ISO" }]
+    "thread": [{ "who": "user|agent", "text": "…", "at": "ISO", "images": ["<name>.png"] }]  // images: names from image actions
   }]
 }
 ```
@@ -541,6 +550,7 @@ Send lines (`events.jsonl`, also printed by `serve`):
   { "q": "q15", "type": "answer", "kind": "accept|option|text", "option": "A", "text": "…" },
   { "q": "q16", "type": "answer", "kind": "accept|option", "options": ["A", "C"] },  // a multi question
   { "q": "q8",  "type": "thread", "text": "…" },
+  { "q": "q8",  "type": "image", "name": "<name>.png", "path": "/abs/session/folder/attachments/<name>.png" },  // a screenshot to open
   { "q": "q17", "type": "defer" }, { "q": "q3", "type": "reopen" }, { "q": "q9", "type": "explore" },
   { "type": "visualize", "subagent": true }, { "type": "visual-feedback", "text": "…", "subagent": true },
   { "type": "finish", "subagent": true } ] }   // subagent: the page's Use subagent checkbox; absent means true

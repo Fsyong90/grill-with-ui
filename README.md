@@ -83,7 +83,9 @@ feedback box, including questions you navigated away from. These notes count tow
 Send total and can enable Send on their own; sending clears their boxes. A free-text answer
 is sent only once staged (**Stage text**, or ⌘↩ in its box): until then it stays in its box,
 does not count toward Send, and the footer names the question in a warning. If sending fails, carried notes remain
-staged and removable. **Explore deeper** next to a question's title goes to
+staged and removable. To show the agent what you mean, paste or drop a screenshot on a
+question, or press **Attach screenshot** in its discussion panel: it stages like a note (PNG,
+JPEG, WebP or GIF, up to 5 MB) and the agent opens the image when you send. **Explore deeper** next to a question's title goes to
 the agent the moment you click it, and the pros and cons table for that question's options
 appears in the discussion panel when the agent is done. The agent answers
 threads, writes the tables, records your answers, and adds the next round of questions to
@@ -159,6 +161,7 @@ Session state lives outside your repo, so there is nothing to gitignore:
     listener.json  heartbeat written by a running `wait`
     serve.log      server output from `serve --detach`
     visual.html    the prototype or diagram, served at /visual
+    attachments/   screenshots you staged on a question, served at /attachment/<name>
 ```
 
 `<project-key>` is the git common root of the project with slashes turned into dashes, so

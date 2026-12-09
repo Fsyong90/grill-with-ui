@@ -22,6 +22,9 @@
 //   patch    --session DIR [--file P]               apply a JSON patch (stdin, or the file P) to state.json: merge,
 //                                                   validate, write atomically, print one short summary line
 //
+// The page can attach screenshots to a question: POST /attach stores one image in the session's
+// attachments/ folder, and an "image" action in a Send carries its absolute path to the agent.
+//
 // Session and global file inventory: README.md (Files).
 import http from "node:http";
 import crypto from "node:crypto";
@@ -174,6 +177,23 @@ function listenerOf(session, selfListening) {
   return { listening: Date.now() - last.t <= LISTENER_FRESH_MS, via: last.via, at: new Date(last.t).toISOString(), session };
 }
 
+// ---- attachments (screenshots the user stages on a question) ----
+// The type is decided by the file's first bytes, never by what the client claims, and the name
+// is minted here, so nothing the browser sends chooses a path or a content type. SVG is left
+// out on purpose: it can carry script.
+const MAX_ATTACHMENT = 5 * 1024 * 1024;
+const ATTACHMENT_NAME = /^[a-z0-9]+-[a-f0-9]{8}\.(png|jpg|webp|gif)$/;
+const ATTACHMENT_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
+const isAttachmentName = (v) => typeof v === "string" && ATTACHMENT_NAME.test(v);
+function imageExt(buf) {
+  const starts = (...bytes) => bytes.every((b, i) => buf[i] === b);
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "png";
+  if (starts(0xff, 0xd8, 0xff)) return "jpg";
+  if (buf.subarray(0, 4).toString("latin1") === "RIFF" && buf.subarray(8, 12).toString("latin1") === "WEBP") return "webp";
+  if (/^GIF8[79]a$/.test(buf.subarray(0, 6).toString("latin1"))) return "gif";
+  return null;
+}
+
 // ---- serve ----
 // A printed URL is a promise the server keeps: the LAN URL is printed only
 // when the server actually listens beyond loopback (--lan or an --host that
@@ -289,25 +309,27 @@ function cmdServe(o) {
   // or hostile client from growing this process without bound. Rejects with TOO_LARGE.
   const MAX_BODY = 1024 * 1024;
   const TOO_LARGE = Symbol("too large");
-  const readBody = (req) => new Promise((resolve, reject) => {
-    if (Number(req.headers["content-length"]) > MAX_BODY) return reject(TOO_LARGE);
+  const readBytes = (req, max) => new Promise((resolve, reject) => {
+    if (Number(req.headers["content-length"]) > max) return reject(TOO_LARGE);
     const chunks = []; let n = 0;
     req.on("data", (c) => {
       n += c.length;
-      if (n > MAX_BODY) { req.removeAllListeners("data"); reject(TOO_LARGE); return; }
+      if (n > max) { req.removeAllListeners("data"); reject(TOO_LARGE); return; }
       chunks.push(c);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
+  const readBody = async (req) => (await readBytes(req, MAX_BODY)).toString("utf8");
   // Closing the socket while the client is still writing makes the kernel reset the connection
   // and the client never sees the 413. So the rest is read and dropped (never kept), and a
   // client still sending 2 s later is cut off.
-  const tooLarge = (req, res) => {
+  const tooLarge = (req, res, limit = "1 MB") => {
     req.resume();
     setTimeout(() => { if (!req.complete) req.socket.destroy(); }, 2000).unref();
-    json(res, 413, { error: "request body too large (limit 1 MB)" });
+    json(res, 413, { error: `request body too large (limit ${limit})` });
   };
+  const attachments = path.join(session, "attachments");
   // DNS rebinding: a web page whose hostname the attacker re-points at 127.0.0.1 becomes
   // "same-origin" with this server in the browser's eyes and could read /state, /events and
   // /visual. Its requests still carry the attacker's hostname in Host, so answer only requests
@@ -366,10 +388,36 @@ function cmdServe(o) {
       let parsed;
       try { parsed = JSON.parse(await readBody(req)); } catch (e) { return e === TOO_LARGE ? tooLarge(req, res) : json(res, 400, { error: "body must be JSON" }); }
       if (!parsed || !Array.isArray(parsed.actions) || parsed.actions.length === 0) return json(res, 400, { error: "actions must be a non-empty array" });
+      // An image action names a file /attach stored. The server, not the page, says where it
+      // is: the agent opens `path`, so it must be a file this session really holds.
+      for (const a of parsed.actions) {
+        if (!isObj(a) || a.type !== "image") continue;
+        if (!isAttachmentName(a.name) || !fs.existsSync(path.join(attachments, a.name))) return json(res, 400, { error: "image action names no attachment of this session" });
+        a.path = path.join(attachments, a.name);
+      }
       const line = JSON.stringify({ type: "send", seq: ++seq, at: new Date().toISOString(), session, actions: parsed.actions });
       fs.appendFileSync(events, line + "\n");
       process.stdout.write(line + "\n"); // this is what wakes the agent
       return json(res, 200, { ok: true, seq });
+    }
+    if (req.method === "POST" && pathname === "/attach") {
+      if (!originOk(req, u)) return json(res, 403, { error: "cross-origin request rejected" });
+      let buf;
+      try { buf = await readBytes(req, MAX_ATTACHMENT); } catch (e) { return e === TOO_LARGE ? tooLarge(req, res, "5 MB per image") : json(res, 400, { error: "could not read the image" }); }
+      const ext = imageExt(buf);
+      if (!ext) return json(res, 415, { error: "attachments must be PNG, JPEG, WebP or GIF images" });
+      const name = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
+      fs.mkdirSync(attachments, { recursive: true });
+      fs.writeFileSync(path.join(attachments, name), buf);
+      return json(res, 200, { ok: true, name, bytes: buf.length });
+    }
+    if (req.method === "GET" && pathname.startsWith("/attachment/")) {
+      const name = pathname.slice("/attachment/".length);
+      const file = path.join(attachments, name);
+      if (!isAttachmentName(name) || !fs.existsSync(file)) return json(res, 404, { error: "no such attachment" });
+      // nosniff plus a sandbox: the bytes were checked as an image on the way in, and this keeps a
+      // browser from ever treating them as anything else on this server's origin.
+      return send(res, 200, fs.readFileSync(file), ATTACHMENT_TYPES[name.split(".").pop()], { "x-content-type-options": "nosniff", "content-security-policy": "sandbox" });
     }
     if (req.method === "POST" && pathname === "/theme") {
       if (!originOk(req, u)) return json(res, 403, { error: "cross-origin request rejected" });
@@ -661,8 +709,11 @@ function validateState(s) {
   const texts = (o, keys, where) => { for (const k of keys) check(o, k, str, `${where}.${k} must be a string`); };
   const messages = (list, where) => {
     need(Array.isArray(list), `${where} must be an array`);
-    list.forEach((m, i) => need(isObj(m) && (m.who === "user" || m.who === "agent") && str(m.text) && (m.at === undefined || str(m.at)),
-      `${where}[${i}] must be {"who":"user"|"agent","text":"…","at":"ISO"}`));
+    list.forEach((m, i) => {
+      need(isObj(m) && (m.who === "user" || m.who === "agent") && str(m.text) && (m.at === undefined || str(m.at)),
+        `${where}[${i}] must be {"who":"user"|"agent","text":"…","at":"ISO"}`);
+      check(m, "images", (v) => Array.isArray(v) && v.every(isAttachmentName), `${where}[${i}].images must be an array of attachment names, copied from the image actions' "name"`);
+    });
   };
   for (const k of ["topic", "intent", "doc", "project", "created", "note"]) check(s, k, str, `${k} must be a string`);
   if ("finished" in s) {

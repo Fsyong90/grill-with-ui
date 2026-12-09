@@ -209,6 +209,10 @@
   .procon ul { margin: 0; padding-left: 16px; } .procon li { margin: 0 0 3px; }
   .procon .pro li::marker { color: var(--ok); } .procon .con li::marker { color: var(--accent); }
   aside .compose { padding: 12px 22px 18px; border-top: 1px solid var(--rule); display: grid; gap: 8px; } aside .compose button { justify-self: end; }
+  aside .compose-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .attach-error { font-size: 13px; color: var(--accent); }
+  .shots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .shots img { display: block; max-width: 100%; max-height: 160px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); }
 
   footer { grid-row: 4; grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 12px 24px; border-top: 1px solid var(--rule); background: var(--panel); }
   footer .staged-list { font-size: 13px; color: var(--ink-2); flex: 1; } footer .staged-list b { color: var(--stage); } footer .staged-list .sent { color: var(--stage); display: inline-flex; align-items: center; gap: 6px; }
@@ -492,7 +496,7 @@ function onState() {
 
 // ---- staging ----
 const st = (id) => (local.staged[id] = local.staged[id] || {});
-const prune = (id) => { const s = local.staged[id]; if (s && !s.answer && !s.defer && !s.reopen && !(s.thread && s.thread.length)) delete local.staged[id]; };
+const prune = (id) => { const s = local.staged[id]; if (s && !s.answer && !s.defer && !s.reopen && !(s.thread && s.thread.length) && !(s.images && s.images.length)) delete local.staged[id]; };
 function stageAnswer(id, answer) { const s = st(id); s.answer = answer; delete s.defer; delete s.reopen; commit(); }
 // Clicking an option of a multi question toggles it in the staged set. The set starts from
 // what is staged, else from the recorded answer, so changing an answer edits it instead of
@@ -514,6 +518,31 @@ function stageDefer(id) { const s = st(id); s.defer = true; delete s.answer; del
 function stageReopen(id) { const s = st(id); s.reopen = true; delete s.answer; delete s.defer; commit(); }
 function clearStaged(id) { const s = local.staged[id]; if (s) { delete s.answer; delete s.defer; delete s.reopen; prune(id); } commit(); }
 function removeThread(id, i) { const s = local.staged[id]; if (s && s.thread) { s.thread.splice(i, 1); prune(id); } commit(); }
+// ---- screenshots: an image pasted, dropped or picked on a question is uploaded at once
+// (POST /attach stores it in the session folder) and its name is staged like a note. The Send
+// carries {type:"image", name}; the server adds the file's path for the agent to open. ----
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const MAX_IMAGE = 5 * 1024 * 1024;
+const attachmentUrl = (name) => withToken("/attachment/" + encodeURIComponent(name));
+const thumbs = (names) => (Array.isArray(names) && names.length ? `<div class="shots">${names.map((n) => `<a href="${esc(attachmentUrl(n))}" target="_blank" rel="noopener noreferrer"><img src="${esc(attachmentUrl(n))}" alt="Screenshot" loading="lazy"></a>`).join("")}</div>` : "");
+let uploading = 0, attachError = "";
+async function attachImages(id, files) {
+  const list = [...(files || [])].filter((f) => f && typeof f.type === "string" && f.type.startsWith("image/"));
+  if (!list.length || locked() || !byId(id)) return;
+  attachError = "";
+  for (const f of list) {
+    if (!IMAGE_TYPES.includes(f.type)) { attachError = "Screenshots must be PNG, JPEG, WebP or GIF."; continue; }
+    if (f.size > MAX_IMAGE) { attachError = "That image is over 5 MB; crop it or save it smaller."; continue; }
+    uploading++; render();
+    let j = {};
+    try { const r = await fetch(withToken("/attach"), { method: "POST", headers: { "content-type": f.type }, body: f }); j = await r.json().catch(() => ({})); } catch { j = {}; }
+    uploading--;
+    if (j.ok && j.name) { const s = st(id); (s.images = s.images || []).push(j.name); } else attachError = "Could not attach the image: " + (j.error || "no server");
+  }
+  commit();
+}
+function removeImage(id, i) { const s = local.staged[id]; if (s && s.images) { s.images.splice(i, 1); prune(id); } commit(); }
+const imagesOf = (e) => [...((e.clipboardData || e.dataTransfer || {}).files || [])].filter((f) => f.type.startsWith("image/"));
 function commit() { save(); render(); }
 // ---- pending: sent, not yet recorded by the agent (agent.handled < seq) ----
 const pendingActions = (id) => local.pending.flatMap((p) => p.actions.filter((a) => a.q === id));
@@ -532,7 +561,7 @@ const allSettled = () => qs().length > 0 && !qs().some(isOpen);
 const unheard = () => !!S && !S.finished && !gone && !!listener && listener.listening === false && (S.agent || {}).status !== "working";
 function stagedCount() {
   let n = local.vfeedback.length + typedNotes().length;
-  for (const s of Object.values(local.staged)) n += (s.answer ? 1 : 0) + (s.defer ? 1 : 0) + (s.reopen ? 1 : 0) + (s.thread ? s.thread.length : 0);
+  for (const s of Object.values(local.staged)) n += (s.answer ? 1 : 0) + (s.defer ? 1 : 0) + (s.reopen ? 1 : 0) + (s.thread ? s.thread.length : 0) + (s.images ? s.images.length : 0);
   return n;
 }
 // Text typed in a discussion or feedback box but never added used to be left behind by Send
@@ -559,6 +588,7 @@ function buildActions() {
     if (s.defer) out.push({ q, type: "defer" });
     if (s.answer) { const a = { q, type: "answer", kind: s.answer.kind }; if (s.answer.option) a.option = s.answer.option; if (s.answer.options) a.options = s.answer.options; if (s.answer.text) a.text = s.answer.text; out.push(a); }
     for (const t of s.thread || []) out.push({ q, type: "thread", text: t });
+    for (const name of s.images || []) out.push({ q, type: "image", name });
   }
   for (const t of local.vfeedback) out.push({ type: "visual-feedback", text: t, subagent: useSubagent() });
   return out;
@@ -819,9 +849,12 @@ function renderAside() {
   if (!q) { aside.innerHTML = ""; return; }
   const s = local.staged[q.id] || {}; const lk = locked(); const d = local.drafts[q.id] || {};
   const thread = Array.isArray(q.thread) ? q.thread : [];
-  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${esc(m.who)}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text md">${m.who === "agent" ? mdBlock(m.text) : `<p>${md(m.text)}</p>`}</div></div>`).join("")
+  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${esc(m.who)}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text md">${m.who === "agent" ? mdBlock(m.text) : `<p>${md(m.text)}</p>`}</div>${thumbs(m.images)}</div>`).join("")
     + pendingActions(q.id).filter((a) => a.type === "thread").map((a) => `<div class="msg user pending"><div class="who"><span class="spin"></span>you · sending</div><div class="text">${md(a.text)}</div></div>`).join("")
-    + (s.thread || []).map((t, i) => `<div class="msg user staged"><div class="who">you · staged</div><div class="text">${md(t)}</div>${lk ? "" : `<a href="#" class="rm" data-rm="${i}" title="Remove">×</a>`}</div>`).join("");
+    + (s.thread || []).map((t, i) => `<div class="msg user staged"><div class="who">you · staged</div><div class="text">${md(t)}</div>${lk ? "" : `<a href="#" class="rm" data-rm="${i}" title="Remove">×</a>`}</div>`).join("")
+    + pendingActions(q.id).filter((a) => a.type === "image").map((a) => `<div class="msg user pending"><div class="who"><span class="spin"></span>you · sending screenshot</div>${thumbs([a.name])}</div>`).join("")
+    + (s.images || []).map((n, i) => `<div class="msg user staged"><div class="who">you · staged screenshot</div>${thumbs([n])}${lk ? "" : `<a href="#" class="rm" data-rmi="${i}" title="Remove">×</a>`}</div>`).join("")
+    + (uploading ? `<div class="msg user pending"><div class="who"><span class="spin"></span>uploading screenshot…</div></div>` : "");
   const rec = q.rec || {};
   let explore = "";
   if (q.explore && Array.isArray(q.explore.rows) && q.explore.rows.length) {
@@ -834,16 +867,19 @@ function renderAside() {
   aside.innerHTML = `
     <div class="head"><h3>Discussion</h3><div class="sub">${esc(q.id).toUpperCase()} · ${esc(q.title)}<span class="count">${thread.length} message${thread.length === 1 ? "" : "s"}</span></div></div>
     <div class="msgs">${explore}${msgs || (explore ? "" : `<div class="empty-thread">Nothing yet. Ask anything about this question; the agent answers here on the next send.</div>`)}</div>
-    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="Dig deeper on ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><button id="stage-thread" type="button" title="Stage message (⌘↩)">Add to discussion</button></div>`}`;
+    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="Dig deeper on ${esc(q.id).toUpperCase()}… paste or drop a screenshot here">${esc(d.thread || "")}</textarea>${attachError ? `<div class="attach-error" role="alert">${esc(attachError)}</div>` : ""}<div class="compose-row"><input type="file" id="shot-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><button id="shot-pick" type="button" title="Attach a screenshot to this question (or paste / drop one)">Attach screenshot</button><button id="stage-thread" type="button" title="Stage message (⌘↩)">Add to discussion</button></div></div>`}`;
   aside.querySelectorAll("[data-rm]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeThread(q.id, Number(a.dataset.rm)); }));
+  aside.querySelectorAll("[data-rmi]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeImage(q.id, Number(a.dataset.rmi)); }));
   if (lk) return;
+  $("shot-pick").onclick = () => $("shot-file").click();
+  $("shot-file").onchange = (e) => { const files = [...e.target.files]; e.target.value = ""; attachImages(q.id, files); };
   $("stage-thread").onclick = () => { const t = $("thread-in").value.trim(); if (t) stageThread(q.id, t); };
   $("thread-in").oninput = (e) => { (local.drafts[q.id] = local.drafts[q.id] || {}).thread = e.target.value; save(); renderFooter(); };
 }
 function renderFeedback(aside) {
   const v = visual(); const lk = locked(); const d = local.drafts.__visual || {};
   const thread = Array.isArray(v.thread) ? v.thread : [];
-  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${esc(m.who)}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text md">${m.who === "agent" ? mdBlock(m.text) : `<p>${md(m.text)}</p>`}</div></div>`).join("")
+  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${esc(m.who)}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text md">${m.who === "agent" ? mdBlock(m.text) : `<p>${md(m.text)}</p>`}</div>${thumbs(m.images)}</div>`).join("")
     + pendingOfType("visual-feedback").map((a) => `<div class="msg user pending"><div class="who"><span class="spin"></span>you · sending</div><div class="text">${md(a.text)}</div></div>`).join("")
     + local.vfeedback.map((t, i) => `<div class="msg user staged"><div class="who">you · staged</div><div class="text">${md(t)}</div>${lk ? "" : `<a href="#" class="rm" data-rmf="${i}" title="Remove">×</a>`}</div>`).join("");
   aside.innerHTML = `
@@ -862,6 +898,7 @@ function renderFooter() {
     if (s.reopen) bits.push("reopen"); if (s.defer) bits.push("defer");
     if (s.answer) bits.push(keysOf(s.answer).length ? "→ " + keyLabel(s.answer) : "→ text");
     if (s.thread && s.thread.length) bits.push(`+${s.thread.length} msg`);
+    if (s.images && s.images.length) bits.push(`+${s.images.length} screenshot${s.images.length === 1 ? "" : "s"}`);
     return `${esc(id).toUpperCase()} ${bits.join(" ")}`;
   });
   if (local.vfeedback.length) parts.push(`visual +${local.vfeedback.length} msg`);
@@ -916,6 +953,20 @@ applyTheme();
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#terms") && !e.target.closest("#terms-toggle")) $("terms").classList.remove("show");
   if (!e.target.closest("#levels") && !e.target.closest("#levels-toggle")) $("levels").classList.remove("show");
+});
+// A screenshot pasted anywhere on the question view, or dropped on the page, is attached to the
+// selected question. Pasted text is left alone: only a clipboard that holds an image is taken.
+document.addEventListener("paste", (e) => {
+  const files = imagesOf(e);
+  if (!files.length || locked() || activeView() !== "questions" || !byId(selected)) return;
+  e.preventDefault(); attachImages(selected, files);
+});
+document.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); });
+document.addEventListener("drop", (e) => {
+  if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
+  e.preventDefault(); // never let a dropped file navigate the tab away from the grill
+  const files = imagesOf(e);
+  if (files.length && !locked() && activeView() === "questions" && byId(selected)) attachImages(selected, files);
 });
 document.addEventListener("keydown", (e) => {
   if (!((e.metaKey || e.ctrlKey) && e.key === "Enter")) return;
