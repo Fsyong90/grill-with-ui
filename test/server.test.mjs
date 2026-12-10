@@ -1387,3 +1387,17 @@ test("stop: ends a detached server and says so; with none running it is a no-op;
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), pid: process.pid }));
   assert.deepEqual(JSON.parse(run(["stop", "--session", session])), { ok: true, stopped: false, session });
 });
+
+test("fonts: the bundled woff2 files are served as fonts; nothing else under /fonts/ is", async (t) => {
+  const s = await startServe(newSession(tmp("grill-fonts-")).session); t.after(s.stop);
+  const files = readdirSync(join(dirname(SERVER), "fonts")).filter((f) => f.endsWith(".woff2"));
+  assert.equal(files.length, 8);
+  for (const f of files) {
+    const r = await fetch(s.ready.url + "fonts/" + f);
+    assert.equal(r.status, 200, f);
+    assert.equal(r.headers.get("content-type"), "font/woff2");
+    assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0, 4).toString("latin1"), "wOF2", f);
+  }
+  for (const bad of ["LICENSE-Kalam.txt", "..%2Fserver.mjs", "nope.woff2", ""]) assert.equal((await fetch(s.ready.url + "fonts/" + bad)).status, 404, bad);
+  assert.ok(!readFileSync(join(dirname(SERVER), "page.html"), "utf8").includes("fonts.googleapis"), "the page must not ask Google for fonts");
+});

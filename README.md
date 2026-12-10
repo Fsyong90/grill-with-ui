@@ -90,7 +90,8 @@ is sent only once staged (**Stage text**, or ⌘↩ in its box): until then it s
 does not count toward Send, and the footer names the question in a warning. If sending fails, carried notes remain
 staged and removable. To show the agent what you mean, paste or drop a screenshot on a
 question, or press **Attach screenshot** in its discussion panel: it stages like a note (PNG,
-JPEG, WebP or GIF, up to 5 MB) and the agent opens the image when you send. The same works
+JPEG, WebP or GIF, up to 5 MB) and the agent opens the image when you send. Click a thumbnail to enlarge it in place
+(Esc closes it). The same works
 in the Visualize view, where the screenshot goes with your feedback on the visual. **Explore deeper** next to a question's title goes to
 the agent the moment you click it, and the pros and cons table for that question's options
 appears in the discussion panel when the agent is done. The agent answers
@@ -247,8 +248,9 @@ face for headings, and four pastel markers with one job each (yellow: act, blue:
 green: answered, peach: staged or needs care). The dark theme keeps the classic look. The round
 button beside the theme toggle changes the paper colour (cream, blue, yellow, green, white);
 like the theme, the choice is kept in `ui.json` for every grill. The
-notebook asks Google Fonts for Kalam and IBM Plex without blocking the page; offline, or with
-that request blocked, system fonts take over and nothing else changes.
+notebook's fonts (Kalam and IBM Plex, SIL Open Font License, in `fonts/`) ship with the skill
+and are served by its own server, so the page asks no other host for anything and looks the
+same offline.
 
 ![The notebook look: a question with a table, a staged answer and a staged screenshot](docs/notebook-look.png)
 

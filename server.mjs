@@ -459,6 +459,13 @@ function cmdServe(o) {
       // browser from ever treating them as anything else on this server's origin.
       return send(res, 200, fs.readFileSync(file), ATTACHMENT_TYPES[name.split(".").pop()], { "x-content-type-options": "nosniff", "content-security-policy": "sandbox" });
     }
+    if (req.method === "GET" && pathname.startsWith("/fonts/")) {
+      // The notebook look's fonts, shipped beside this file. Only the names in fonts/ match.
+      const name = pathname.slice("/fonts/".length);
+      const file = path.join(HERE, "fonts", name);
+      if (!/^[a-z0-9-]+\.woff2$/.test(name) || !fs.existsSync(file)) return json(res, 404, { error: "no such font" });
+      return send(res, 200, fs.readFileSync(file), "font/woff2", { "cache-control": "max-age=86400", "x-content-type-options": "nosniff" });
+    }
     if (req.method === "POST" && pathname === "/theme") {
       if (!originOk(req, u)) return json(res, 403, { error: "cross-origin request rejected" });
       let t;

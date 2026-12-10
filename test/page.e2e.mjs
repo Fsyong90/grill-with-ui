@@ -90,21 +90,22 @@ try {
   check("send disabled with nothing staged", await page.locator("#send").isDisabled());
   check("no Accept button (clicking the recommended option is the accept)", await page.locator("#accept").count() === 0);
   check("explore button sits next to the title", await page.locator(".title-row #explore").count() === 1 && (await page.locator("#explore").textContent()) === "Explore deeper");
-  // The notebook look asks for web fonts, but never waits for them: the stylesheet loads as
-  // media="print" (switched to "all" on load), and every font stack ends in system fonts.
-  check("web fonts never block the page and every stack falls back to system fonts", await page.evaluate(() => {
-    const link = document.querySelector('link[rel="stylesheet"][href*="fonts.googleapis"]');
-    const cs = getComputedStyle(document.documentElement);
-    return !!link && link.hasAttribute("onload") && cs.getPropertyValue("--sans").includes("system-ui") && cs.getPropertyValue("--serif").includes("cursive") && cs.getPropertyValue("--mono").includes("ui-monospace");
-  }) && (await (await fetch(url)).text()).includes('<link rel="stylesheet" media="print" onload="this.media=\'all\'" href="https://fonts.googleapis.com'));
+  // The notebook look's fonts ship with the skill and come from this server: the page asks no other host for anything.
+  check("no request leaves this server for fonts (no Google Fonts link)", (await page.content()).includes("fonts.googleapis") === false && (await (await fetch(url)).text()).includes("fonts.g") === false);
+  await page.evaluate(() => document.fonts.ready);
+  check("the bundled fonts load from this server and are in use", await page.evaluate(async () => {
+    await Promise.all([document.fonts.load('700 20px "Kalam"'), document.fonts.load('400 15px "IBM Plex Sans"'), document.fonts.load('400 13px "IBM Plex Mono"')]);
+    const loaded = [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, ""));
+    return ["Kalam", "IBM Plex Sans", "IBM Plex Mono"].every((f) => loaded.includes(f)) && getComputedStyle(document.querySelector("#topic")).fontFamily.includes("Kalam");
+  }));
   const geo = await page.evaluate(() => { const r = (sel) => document.querySelector(sel).getBoundingClientRect(); return { main: r("main"), footer: r("footer"), h: innerHeight }; });
   check("layout fills the viewport (content row stretches, footer sits at the bottom)", Math.abs(geo.footer.bottom - geo.h) < 2 && Math.abs(geo.main.bottom - geo.footer.top) < 2 && geo.main.height > 600, JSON.stringify(geo));
   check("no intent line when the session has none", await page.locator("#intent.show").count() === 0);
-  check("tab title is topic-only without intent", (await page.title()) === "grill · E2E topic");
+  check("tab title is topic-only without intent", (await page.title()) === "asksimi · E2E topic");
   const withIntent = fixture(); withIntent.intent = "Decide how sessions remember a user across tabs"; writeState(withIntent);
   await page.waitForFunction(() => document.getElementById("intent").classList.contains("show"));
   check("intent line shows under the topic", (await page.locator("#intent.show").textContent()) === "Decide how sessions remember a user across tabs");
-  check("tab title carries the intent", (await page.title()) === "grill · E2E topic — Decide how sessions remember a user across tabs");
+  check("tab title carries the intent", (await page.title()) === "asksimi · E2E topic — Decide how sessions remember a user across tabs");
   writeState(fixture());
   await page.waitForFunction(() => !document.getElementById("intent").classList.contains("show"));
   check("clearing intent hides the line again", await page.locator("#intent.show").count() === 0);

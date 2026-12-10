@@ -44,6 +44,15 @@ try {
   await page.waitForFunction(() => document.querySelectorAll(".msg.staged .shots img").length === 2);
   check("question: a picked and a pasted screenshot both stage", (await page.locator("#send").textContent()) === "Send 2 to Agent" && (await page.locator("#staged-list").textContent()).includes("Q1 +2 screenshots"));
   check("question: the thumbnail is served by this session", await page.locator(".msg.staged .shots img").first().evaluate((img) => img.complete && img.naturalWidth === 1));
+  // click a thumbnail: it opens enlarged over the page, and Esc closes it without leaving the question
+  await page.locator(".msg.staged .shots a").first().click();
+  await page.locator("#lightbox img").waitFor();
+  check("lightbox: a thumbnail opens enlarged in place, with the close button focused", page.url() === url && await page.evaluate(() => document.activeElement.id === "lightbox-close" && document.querySelector("#lightbox img").src.includes("/attachment/")));
+  await page.keyboard.press("Escape");
+  check("lightbox: Esc closes it and nothing was staged or lost", await page.locator("#lightbox").count() === 0 && (await page.locator("#send").textContent()) === "Send 2 to Agent");
+  await page.locator(".msg.staged .shots a").first().click();
+  await page.locator("#lightbox").click({ position: { x: 5, y: 5 } });
+  check("lightbox: a click outside the image closes it", await page.locator("#lightbox").count() === 0);
   await page.locator("[data-rmi]").first().click();
   check("question: a staged screenshot can be removed", (await page.locator("#send").textContent()) === "Send 1 to Agent");
   await page.locator("#shot-file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not an image") });
