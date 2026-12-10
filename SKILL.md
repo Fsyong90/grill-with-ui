@@ -425,7 +425,10 @@ unambiguous (one open question, or the text names one): record it exactly as a p
 (`answer.kind: "text"`, or `"option"` when it is a letter, and `status: "answered"`), then
 continue as in "Handling a send" from step 3. Its step 6 patch leaves `agent.handled` as it is:
 there was no send. Otherwise ask which question it answers, in one line. The doc path may
-also be changed this way ("write the doc to …" → patch `"doc"`).
+also be changed this way ("write the doc to …" → patch `"doc"`). A standing request such as
+"also save my design docs to <folder>" (an Obsidian vault folder, say) is a setting, not a
+patch: run `node $SKILL/server.mjs config --notes "<folder>"` once (`--notes ""` clears it),
+and every finished doc is copied there from then on.
 
 ## Finish
 
@@ -447,7 +450,9 @@ On a `finish` action, or when the user says finish in the terminal:
    reader with no access to the session must be able to build from it.
 2. Patch `"finished": { "doc": … }` and `"agent": { "status": "waiting" }`
    (after a page Finish this is the send's one patch, with `handled`); the page shows the
-   finished banner and locks staging.
+   finished banner and locks staging. If the patch's output line has `"notes"`, the doc was
+   also copied to the user's notes folder at that path: say so in step 5. If it has
+   `"notesError"`, report it in one line and carry on.
 3. If `state.visual` exists, it must be reconciled with every answered question before it
    is exported. If no draw is in flight and it is not stale and nothing disagrees, copy
    `<session>/visual.html` to `docs/<slug>-visual.html` next to the doc (same folder, same

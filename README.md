@@ -40,8 +40,18 @@ script and one page), so it installs the same way everywhere: put this folder wh
 agent looks for skills, under the name `asksimi`. A symlink keeps `git pull` as the
 update path; copying the folder works too. Node 20 or newer is the only requirement.
 
+On Windows with Claude Code, one PowerShell line installs it, and running it again updates it
+(it clones to `%USERPROFILE%\projects\asksimi`, links that into `.claude\skills` with a
+junction, and checks Node):
+
+```powershell
+irm https://raw.githubusercontent.com/Fsyong90/grill-with-ui/main/install.ps1 | iex
+```
+
+Everywhere else, or by hand:
+
 ```sh
-git clone https://github.com/Fsyong90/asksimi ~/Projects/asksimi
+git clone https://github.com/Fsyong90/grill-with-ui ~/Projects/asksimi
 ln -s ~/Projects/asksimi ~/.claude/skills/asksimi   # Claude Code (Cursor reads it too)
 ln -s ~/Projects/asksimi ~/.agents/skills/asksimi   # Codex, Gemini CLI, Cursor, Copilot
 ```
@@ -90,7 +100,8 @@ is sent only once staged (**Stage text**, or ⌘↩ in its box): until then it s
 does not count toward Send, and the footer names the question in a warning. If sending fails, carried notes remain
 staged and removable. To show the agent what you mean, paste or drop a screenshot on a
 question, or press **Attach screenshot** in its discussion panel: it stages like a note (PNG,
-JPEG, WebP or GIF, up to 5 MB) and the agent opens the image when you send. The same works
+JPEG, WebP or GIF, up to 5 MB) and the agent opens the image when you send. Click a thumbnail to enlarge it in place
+(Esc closes it). The same works
 in the Visualize view, where the screenshot goes with your feedback on the visual. **Explore deeper** next to a question's title goes to
 the agent the moment you click it, and the pros and cons table for that question's options
 appears in the discussion panel when the agent is done. The agent answers
@@ -191,6 +202,7 @@ node server.mjs wait     --session DIR [--after N] [--timeout S]  block until th
 node server.mjs url      --session DIR [--timeout S] [--all]   print the running server's url (--all adds the LAN URL)
 node server.mjs stop     --session DIR [--timeout S]           stop the session's running server
 node server.mjs patch    --session DIR [--file P]              apply a JSON patch (stdin or P) to state.json
+node server.mjs config   [--notes DIR]                         print the settings, or set the notes folder
 ```
 
 Loopback is the default. Pass `--lan` when you answer from a second machine on the
@@ -240,6 +252,14 @@ POST bodies over 1 MB on `/send` and `/theme` are refused with 413.
 never the client's header), stores it under a name the server mints, and `/attachment/<name>`
 serves only those names, with `nosniff` and a sandbox policy.
 
+### Notes folder
+
+`node server.mjs config --notes "<folder>"` names a folder, an Obsidian vault folder for
+example, that receives a copy of every design doc when its session finishes (or tell the agent
+"also save my design docs to <folder>"). The doc in the project stays the record; the copy
+is never overwritten by later patches. `--notes ""` turns it off. The setting lives in
+`~/.asksimi/config.json`.
+
 ### Look
 
 The light theme wears a notebook look: dotted paper, ink outlines, hard shadows, a handwritten
@@ -247,8 +267,9 @@ face for headings, and four pastel markers with one job each (yellow: act, blue:
 green: answered, peach: staged or needs care). The dark theme keeps the classic look. The round
 button beside the theme toggle changes the paper colour (cream, blue, yellow, green, white);
 like the theme, the choice is kept in `ui.json` for every grill. The
-notebook asks Google Fonts for Kalam and IBM Plex without blocking the page; offline, or with
-that request blocked, system fonts take over and nothing else changes.
+notebook's fonts (Kalam and IBM Plex, SIL Open Font License, in `fonts/`) ship with the skill
+and are served by its own server, so the page asks no other host for anything and looks the
+same offline.
 
 ![The notebook look: a question with a table, a staged answer and a staged screenshot](docs/notebook-look.png)
 

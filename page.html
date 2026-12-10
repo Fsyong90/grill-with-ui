@@ -3,12 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>grill</title>
-<!-- Notebook look (light theme): handwritten headings and IBM Plex. Loaded without blocking the
-     page; offline, or with the request blocked, the system fonts below take over. -->
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+<title>asksimi</title>
 <script>
 // The light theme wears the notebook look; the dark theme keeps the classic one. Set before the
 // first paint so the page never flashes the other look.
@@ -232,6 +227,10 @@
   .attach-error { font-size: 13px; color: var(--accent); }
   .shots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   .shots img { display: block; max-width: 100%; max-height: 160px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); }
+  .shots a { cursor: zoom-in; }
+  #lightbox { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 4vmin; background: rgb(0 0 0 / .72); cursor: zoom-out; }
+  #lightbox img { max-width: 100%; max-height: 92vh; background: #fff; border: 2px solid #161616; border-radius: 6px; box-shadow: 6px 6px 0 0 #161616; cursor: default; }
+  #lightbox-close { position: fixed; top: 14px; right: 16px; width: 40px; height: 40px; padding: 0; font-size: 22px; line-height: 1; background: #fff; color: #161616; border-color: #161616; }
 
   footer { grid-row: 4; grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 12px 24px; border-top: 1px solid var(--rule); background: var(--panel); }
   footer .staged-list { font-size: 13px; color: var(--ink-2); flex: 1; } footer .staged-list b { color: var(--stage); } footer .staged-list .sent { color: var(--stage); display: inline-flex; align-items: center; gap: 6px; }
@@ -441,7 +440,7 @@
 <body>
 <div id="banner"></div>
 <header>
-  <h1 id="topic">grill</h1>
+  <h1 id="topic">asksimi</h1>
   <span class="path" id="doc-path"></span>
   <span id="intent"></span>
   <button id="levels-toggle" type="button" hidden>Levels</button>
@@ -559,6 +558,12 @@ const CHECK = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="1
 // on loopback there is no token and the paths stay exactly as before.
 const LAN_TOKEN = new URLSearchParams(location.search).get("t") || "";
 const withToken = (p) => LAN_TOKEN ? p + (p.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(LAN_TOKEN) : p;
+// The notebook look's fonts ship with the skill (fonts/, SIL Open Font License) and are served
+// by this server, so the page asks no other host for anything and looks the same offline. The
+// rules are added here, not in the stylesheet, because in LAN mode every URL carries the token.
+document.head.appendChild(Object.assign(document.createElement("style"), { textContent: [
+  ["Kalam", "kalam", [400, 700]], ["IBM Plex Sans", "ibm-plex-sans", [400, 500, 600, 700]], ["IBM Plex Mono", "ibm-plex-mono", [400, 500]],
+].flatMap(([family, file, weights]) => weights.map((w) => `@font-face { font-family: "${family}"; font-style: normal; font-weight: ${w}; font-display: swap; src: url("${withToken(`/fonts/${file}-latin-${w}-normal.woff2`)}") format("woff2"); }`)).join("\n") }));
 
 let S = null, raw = null, selected = null, storeKey = null;
 let lastOk = Date.now(), gone = false, confirmFinish = false, intentOpen = false;
@@ -675,7 +680,26 @@ function removeThread(id, i) { const s = local.staged[id]; if (s && s.thread) { 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const MAX_IMAGE = 5 * 1024 * 1024;
 const attachmentUrl = (name) => withToken("/attachment/" + encodeURIComponent(name));
-const thumbs = (names) => (Array.isArray(names) && names.length ? `<div class="shots">${names.map((n) => `<a href="${esc(attachmentUrl(n))}" target="_blank" rel="noopener noreferrer"><img src="${esc(attachmentUrl(n))}" alt="Screenshot" loading="lazy"></a>`).join("")}</div>` : "");
+const thumbs = (names) => (Array.isArray(names) && names.length ? `<div class="shots">${names.map((n) => `<a href="${esc(attachmentUrl(n))}" target="_blank" rel="noopener noreferrer" data-shot title="Click to enlarge"><img src="${esc(attachmentUrl(n))}" alt="Screenshot" loading="lazy"></a>`).join("")}</div>` : "");
+// A thumbnail opens enlarged over the page (Esc, the × or a click outside closes it); a
+// modified click (ctrl, cmd, middle) still follows the link to a new tab.
+function openShot(src) {
+  closeShot();
+  const box = document.createElement("div");
+  box.id = "lightbox"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Screenshot");
+  box.innerHTML = `<button type="button" id="lightbox-close" aria-label="Close">×</button><img alt="Screenshot, enlarged">`;
+  box.querySelector("img").src = src;
+  box.onclick = (e) => { if (e.target.tagName !== "IMG") closeShot(); };
+  document.body.appendChild(box);
+  box.querySelector("button").focus();
+}
+function closeShot() { const box = $("lightbox"); if (box) box.remove(); }
+document.addEventListener("click", (e) => {
+  const a = e.target.closest ? e.target.closest("a[data-shot]") : null;
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+  e.preventDefault(); openShot(a.href);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("lightbox")) { e.stopPropagation(); closeShot(); } }, true);
 let uploading = 0, attachError = "";
 async function attachImages(id, files) {
   const list = [...(files || [])].filter((f) => f && typeof f.type === "string" && f.type.startsWith("image/"));
@@ -835,14 +859,14 @@ function withThreadScroll(fn) {
 function renderBanner() {
   const b = $("banner");
   if (S && S.finished) { b.className = "show done"; b.textContent = `Finished · the design doc was written to ${S.finished.doc || S.doc || "the doc path"}${S.finished.visual ? ", the visual to " + S.finished.visual : ""}${S.finished.at ? " at " + timeOf(S.finished.at) : ""}.`; }
-  else if (gone) { b.className = "show"; b.textContent = "Server gone. Resume the grill from the terminal; this tab reconnects by itself."; }
+  else if (gone) { b.className = "show"; b.textContent = "Server gone. Resume the session from the terminal (/asksimi resume); this tab reconnects by itself."; }
   else { b.className = ""; b.textContent = ""; }
 }
 function renderHeader() {
   if (!S) return;
   const intent = typeof S.intent === "string" ? S.intent.trim() : "";
-  document.title = intent ? "grill · " + (S.topic || "") + " — " + intent.slice(0, 80) : "grill · " + (S.topic || "");
-  $("topic").textContent = S.topic || "grill";
+  document.title = intent ? "asksimi · " + (S.topic || "") + " — " + intent.slice(0, 80) : "asksimi · " + (S.topic || "");
+  $("topic").textContent = S.topic || "asksimi";
   $("doc-path").textContent = S.doc || "";
   const intentEl = $("intent");
   if (intent) {
@@ -1071,11 +1095,11 @@ function renderFooter() {
     : `<span class="sent"><span class="spin"></span>Sent #${lp.seq} · waiting for the agent</span>`;
   const loose = typedAnswers().map((id) => esc(id).toUpperCase());
   const note = loose.length ? ` <span class="warn" id="unstaged-note">${loose.length > 1 ? "Typed answers on " + loose.join(", ") + " are" : "Typed answer on " + loose[0] + " is"} not staged and will not be sent; press Stage text to include ${loose.length > 1 ? "them" : "it"}.</span>` : "";
-  list.innerHTML = locked() ? "This grill is finished." : (n ? `<b>${n} staged</b> · ${parts.join(" · ")}${sent ? " · " + sent : ""}` : sent || "Nothing staged. Pick an option or write in the discussion.") + note;
+  list.innerHTML = locked() ? "This session is finished." : (n ? `<b>${n} staged</b> · ${parts.join(" · ")}${sent ? " · " + sent : ""}` : sent || "Nothing staged. Pick an option or write in the discussion.") + note;
   const fa = $("finish-area");
   if (locked()) fa.innerHTML = "";
   else if (isFinishing()) fa.innerHTML = `<button id="finish" type="button" disabled><span class="spin"></span>Finishing…</button>`;
-  else if (confirmFinish) fa.innerHTML = `<span class="confirm">Finish this grill? Everything staged goes with it; the agent writes the design doc and stops. <button id="finish-yes" class="ready" type="button">Finish grill</button><button id="finish-no" type="button">Cancel</button></span>`;
+  else if (confirmFinish) fa.innerHTML = `<span class="confirm">Finish this session? Everything staged goes with it; the agent writes the design doc and stops. <button id="finish-yes" class="ready" type="button">Finish grill</button><button id="finish-no" type="button">Cancel</button></span>`;
   else {
     const a = (S && S.agent) || {}; const gate = sendState(false);
     const ready = allSettled() && a.status !== "working" && !lp && !gone;
