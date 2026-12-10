@@ -496,7 +496,9 @@ Keep this loop active in the current agent turn:
 
 The user does not need to type "continue" in the terminal to deliver a browser Send.
 Only stop under the turn-boundary conditions above. On Finish, once the doc and any final
-visual are saved, stop the server using the verified `pid` in `<session>/server.json`.
+visual are saved, stop the server with `node $SKILL/server.mjs stop --session <session>`
+(it checks the server answers for this session before signalling it, and is a no-op when
+none is running).
 
 ## state.json
 

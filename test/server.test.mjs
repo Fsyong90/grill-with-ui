@@ -1344,3 +1344,46 @@ test("paper: POST /paper persists the notebook's paper colour beside the theme; 
   assert.equal((await set(a.ready.url, "paper", { paper: "green" }, "https://evil.example")).status, 403);
   assert.equal(await attr(a.ready.url, "paper"), "blue", "rejected writes changed nothing");
 });
+
+const fails = (args) => { const r = spawnSync(process.execPath, [SERVER, ...args], { encoding: "utf8", env, timeout: 10_000 }); return { status: r.status, err: r.stderr.trim() }; };
+
+test("cli: a flag a command does not take, or a number that is not one, exits 2 with one line instead of being ignored", () => {
+  const { session } = newSession(tmp("grill-cli-"));
+  for (const [args, re] of [
+    [["wait", "--session", session, "--tiemout", "1"], /^grill: wait does not take --tiemout \(it takes --session, --after, --timeout\)$/],
+    [["wait", "--session", session, "--timeout", "abc"], /^grill: --timeout needs a number of 0 or more, got "abc"$/],
+    [["wait", "--session", session, "--timeout"], /^grill: --timeout needs a number of 0 or more, got nothing$/],
+    [["wait", "--session", session, "--after", "1.5"], /^grill: --after needs a whole number/],
+    [["url", "--session", session, "--timeout", "-1"], /^grill: --timeout needs a number of 0 or more/],
+    [["serve", "--session", session, "--port", "abc"], /^grill: --port needs a whole number from 0 to 65535, got "abc"$/],
+    [["serve", "--session", session, "--port", "70000", "--detach"], /^grill: --port needs a whole number from 0 to 65535/],
+    [["sessions", "--session", session], /^grill: sessions does not take --session/],
+  ]) {
+    const r = fails(args);
+    assert.equal(r.status, 2, args.join(" "));
+    assert.match(r.err, re, args.join(" "));
+  }
+});
+
+test("cli: --key=value is the same as --key value", () => {
+  const { session } = newSession(tmp("grill-eq-"));
+  const r = spawnSync(process.execPath, [SERVER, "wait", `--session=${session}`, "--timeout=0.2"], { encoding: "utf8", env, timeout: 10_000 });
+  assert.equal(r.status, 3, r.stderr);
+  const made = JSON.parse(run(["new", "--topic=a=b"], { cwd: tmp("grill-eq2-") }));
+  assert.equal(JSON.parse(readFileSync(join(made.session, "state.json"), "utf8")).topic, "a=b");
+});
+
+test("stop: ends a detached server and says so; with none running it is a no-op; a stale server.json signals nobody", async () => {
+  const { session } = newSession(tmp("grill-stop-"));
+  assert.deepEqual(JSON.parse(run(["stop", "--session", session])), { ok: true, stopped: false, session });
+  const ready = JSON.parse(run(["serve", "--session", session, "--detach"]));
+  assert.equal((await fetch(ready.url + "state")).status, 200);
+  const out = JSON.parse(run(["stop", "--session", session]));
+  assert.deepEqual(out, { ok: true, stopped: true, pid: ready.pid, session });
+  await assert.rejects(fetch(ready.url + "state"));
+  // server.json still names that pid and url. Point it at this test process: it is alive, but no
+  // grill server answers at the url, so stop must leave it alone.
+  const file = join(session, "server.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), pid: process.pid }));
+  assert.deepEqual(JSON.parse(run(["stop", "--session", session])), { ok: true, stopped: false, session });
+});

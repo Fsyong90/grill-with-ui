@@ -19,11 +19,16 @@
 //                                                   (exit 3 on timeout) — for agents without a Monitor tool
 //   url      --session DIR [--timeout S] [--all]    print the running server's url (from server.json);
 //                                                   --all also prints the LAN URL when the server exposes one
+//   stop     --session DIR [--timeout S]            stop the session's running server (verified through its url first);
+//                                                   prints {"ok":true,"stopped":true|false}
 //   patch    --session DIR [--file P]               apply a JSON patch (stdin, or the file P) to state.json: merge,
 //                                                   validate, write atomically, print one short summary line
 //
 // The page can attach screenshots to a question: POST /attach stores one image in the session's
 // attachments/ folder, and an "image" action in a Send carries its absolute path to the agent.
+//
+// Every flag also takes the --key=value form. A flag a command does not know, or a number that
+// is not one, is an error with one line on stderr (exit 2).
 //
 // Session and global file inventory: README.md (Files).
 import http from "node:http";
@@ -54,10 +59,40 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith("--")) { o._.push(a); continue; }
+    const eq = a.indexOf("=");
+    if (eq > 2) { o[a.slice(2, eq)] = a.slice(eq + 1); continue; } // --key=value
     const k = a.slice(2), v = argv[i + 1];
     if (v === undefined || v.startsWith("--")) o[k] = true; else { o[k] = v; i++; }
   }
   return o;
+}
+// Each command names the flags it takes. A flag it does not know is an error, not a no-op: a
+// mistyped --tiemout used to be dropped without a word and the default applied.
+const FLAGS = {
+  new: ["topic", "intent", "doc"],
+  serve: ["session", "port", "host", "lan", "open", "open-command", "detach"],
+  sessions: ["all"],
+  pending: ["session"],
+  wait: ["session", "after", "timeout"],
+  url: ["session", "timeout", "all"],
+  stop: ["session", "timeout"],
+  patch: ["session", "file"],
+};
+function checkFlags(cmd, o) {
+  for (const k of Object.keys(o)) {
+    if (k === "_" || FLAGS[cmd].includes(k)) continue;
+    die(`${cmd} does not take --${k} (it takes ${FLAGS[cmd].map((f) => `--${f}`).join(", ") || "no flags"})`);
+  }
+}
+// A numeric flag: absent gives the default; anything that is not a number in range is an error
+// rather than NaN, which used to make `wait --timeout abc` wait forever.
+function numFlag(o, key, dflt, { min = 0, max = Infinity, int = false } = {}) {
+  if (o[key] === undefined) return dflt;
+  const n = o[key] === true || String(o[key]).trim() === "" ? NaN : Number(o[key]);
+  if (!Number.isFinite(n) || n < min || n > max || (int && !Number.isInteger(n))) {
+    die(`--${key} needs ${int ? "a whole number" : "a number"} ${max === Infinity ? `of ${min} or more` : `from ${min} to ${max}`}, got ${o[key] === true ? "nothing" : JSON.stringify(o[key])}`);
+  }
+  return n;
 }
 const print = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -285,6 +320,7 @@ function cmdServe(o) {
   // Flags are checked here, before detaching, so a bad combination fails in the foreground. The
   // detached child gets every other flag (--lan, --host, --open ...) and does the opening itself,
   // once it listens.
+  numFlag(o, "port", 0, { max: 65535, int: true });
   if (o.detach) return serveDetached(session);
   const anyInterface = host === "0.0.0.0" || host === "::";
   // LAN exposure needs a per-serve secret: 128 bits minted fresh on every serve.
@@ -443,8 +479,8 @@ function cmdServe(o) {
   });
   // Port choice: an explicit --port wins; otherwise retry last time's port (so an open tab
   // just resumes polling after a restart) and fall back to ephemeral if it is taken.
-  const explicit = o.port !== undefined && o.port !== true;
-  let attempt = explicit ? Number(o.port) : rememberedPort(serverFile);
+  const explicit = o.port !== undefined;
+  let attempt = explicit ? numFlag(o, "port", 0, { max: 65535, int: true }) : rememberedPort(serverFile);
   srv.on("error", (e) => {
     if (!srv.listening && !explicit && attempt !== 0 && e.code === "EADDRINUSE") { attempt = 0; srv.listen(0, host); return; }
     die(`server error: ${e.message}`, 1);
@@ -534,8 +570,8 @@ function cmdWait(o) {
   // No --after: everything already on disk counts as seen, snapshotted here at startup. A send
   // that lands while this process is still booting is therefore waited past rather than
   // returned, which is why wait mode passes --after <agent.handled> explicitly.
-  const after = o.after !== undefined && o.after !== true ? Number(o.after) : lastSeq(events);
-  const deadline = Date.now() + Number(o.timeout !== undefined && o.timeout !== true ? o.timeout : 480) * 1000;
+  const after = o.after !== undefined ? numFlag(o, "after", 0, { int: true }) : lastSeq(events);
+  const deadline = Date.now() + numFlag(o, "timeout", 480) * 1000;
   // The heartbeat tells the page an agent is listening (see listenerOf). A failed write only
   // costs one beat, so it never stops the wait.
   const listenerFile = path.join(session, "listener.json");
@@ -563,7 +599,7 @@ function alive(pid) { try { process.kill(pid, 0); return true; } catch { return 
 function cmdUrl(o) {
   const session = mustSession(o);
   const serverFile = path.join(session, "server.json");
-  const deadline = Date.now() + Number(o.timeout !== undefined && o.timeout !== true ? o.timeout : 5) * 1000;
+  const deadline = Date.now() + numFlag(o, "timeout", 5) * 1000;
   const tick = () => {
     try {
       const info = JSON.parse(fs.readFileSync(serverFile, "utf8"));
@@ -577,6 +613,23 @@ function cmdUrl(o) {
     setTimeout(tick, 100);
   };
   tick();
+}
+
+// ---- stop ----
+// Ends the session's server, however it was started. The pid in server.json is trusted only
+// after the server at its url has answered for this session (see runningServer): a stale file
+// whose pid now belongs to another process is never signalled.
+async function cmdStop(o) {
+  const session = mustSession(o);
+  const timeout = numFlag(o, "timeout", 5) * 1000;
+  const info = await runningServer(session);
+  if (!info) return print({ ok: true, stopped: false, session });
+  try { process.kill(info.pid); } catch { /* gone between the probe and the signal */ }
+  for (const deadline = Date.now() + timeout; alive(info.pid);) {
+    if (Date.now() >= deadline) die(`the server (pid ${info.pid}) is still running after ${timeout / 1000}s`, 1);
+    await sleep(50);
+  }
+  print({ ok: true, stopped: true, pid: info.pid, session });
 }
 
 // ---- patch (the agent's only way to write state.json) ----
@@ -863,9 +916,9 @@ function cmdPatch(o) {
 }
 
 const o = parseArgs(process.argv.slice(2));
-const cmds = { new: cmdNew, serve: cmdServe, sessions: cmdSessions, pending: cmdPending, wait: cmdWait, url: cmdUrl, patch: cmdPatch };
+const cmds = { new: cmdNew, serve: cmdServe, sessions: cmdSessions, pending: cmdPending, wait: cmdWait, url: cmdUrl, stop: cmdStop, patch: cmdPatch };
 // own keys only: `toString` and friends are inherited, not subcommands
 // serve --detach is async; an unexpected failure still owes the caller one line, not a stack trace.
-Promise.resolve((Object.hasOwn(cmds, o._[0] ?? "") ? cmds[o._[0]]
-  : () => die("usage: server.mjs new|serve|sessions|pending|wait|url|patch [--session DIR] ..."))(o))
+Promise.resolve((Object.hasOwn(cmds, o._[0] ?? "") ? (opts) => { checkFlags(o._[0], opts); return cmds[o._[0]](opts); }
+  : () => die("usage: server.mjs new|serve|sessions|pending|wait|url|stop|patch [--session DIR] ..."))(o))
   .catch((e) => die(oneLine(e && e.message ? e.message : e), 1));
