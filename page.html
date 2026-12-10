@@ -1,9 +1,23 @@
 <!doctype html>
-<html lang="en" data-theme="__GRILL_THEME__">
+<html lang="en" data-theme="__GRILL_THEME__" data-paper="__GRILL_PAPER__">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>grill</title>
+<!-- Notebook look (light theme): handwritten headings and IBM Plex. Loaded without blocking the
+     page; offline, or with the request blocked, the system fonts below take over. -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+<script>
+// The light theme wears the notebook look; the dark theme keeps the classic one. Set before the
+// first paint so the page never flashes the other look.
+(function () {
+  var t = document.documentElement.dataset.theme;
+  var dark = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.look = dark ? "classic" : "notebook";
+})();
+</script>
 <style>
   :root {
     color-scheme: light dark;
@@ -61,6 +75,10 @@
   @keyframes slide { from { left: -30%; } to { left: 100%; } }
   #levels-toggle, #terms-toggle, #visualize { font-size: 12px; padding: 4px 10px; }
   #theme-toggle { display: inline-flex; align-items: center; padding: 4px 8px; }
+  /* The paper colour belongs to the notebook look, so its button shows only there. */
+  #paper-toggle { display: none; align-items: center; padding: 4px 8px; }
+  #paper-toggle .swatch { display: block; width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--bg); }
+  :root[data-look="notebook"] #paper-toggle { display: inline-flex; }
   #theme-toggle svg { display: none; width: 15px; height: 15px; }
   #theme-toggle[data-mode="system"] .i-system, #theme-toggle[data-mode="light"] .i-light, #theme-toggle[data-mode="dark"] .i-dark { display: block; }
   #visualize .spin { width: 9px; height: 9px; margin-right: 4px; }
@@ -134,6 +152,17 @@
   #explore { font-size: 13px; padding: 6px 12px; flex-shrink: 0; }
   #explore:disabled { background: var(--panel); border-color: var(--rule); color: var(--ink-3); }
   .card .body { font-size: 15px; color: var(--ink-2); max-width: 62ch; margin: 0; white-space: pre-line; }
+  /* Block markdown (mdBlock): paragraphs, lists, code blocks and tables inside a body or a thread message. */
+  .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+  .md p { margin: 0 0 .7em; white-space: pre-line; }
+  .md ul, .md ol { margin: 0 0 .7em; padding-left: 1.3em; white-space: normal; } .md li { margin: .2em 0; }
+  .md pre { margin: 0 0 .7em; padding: 10px 12px; background: var(--hover); border-radius: 6px; overflow-x: auto; white-space: pre; }
+  .md pre code { background: none; padding: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88em; }
+  .md .md-table { margin: 0 0 .7em; overflow-x: auto; white-space: normal; }
+  .md table { border-collapse: collapse; font-size: .93em; }
+  .md th, .md td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--rule); }
+  .md th { font-weight: 600; color: var(--ink); border-bottom-width: 2px; }
+  .card .body.md { max-width: 72ch; }
   .card .body code, .opt code, .why code, .msg .text code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; background: var(--hover); padding: 1px 5px; border-radius: 4px; }
   .card .body a, .opt a, .why a, .msg .text a { color: var(--accent); }
   .opts { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 8px; }
@@ -152,8 +181,9 @@
   .chip.x { background: var(--chip-x-bg); color: var(--chip-x-ink); border-color: var(--chip-x-line); }
   .chip.p { background: var(--chip-p-bg); color: var(--chip-p-ink); border-color: var(--chip-p-line); }
   .opt.chosen { background: var(--ok-soft); border-color: var(--ok); } .opt.chosen .k, .opt.chosen .tag { color: var(--ok); } .opt.chosen .check { visibility: visible; }
-  /* Once an answer is picked (staged or recorded), everything but the picked box reads as disabled; hover or focus wakes a part back up. */
-  .card.picked .body, .card.picked .why, .card.picked .note-taste, .card.picked .answer-row, .card.picked .links, .card.picked .opt:not(.chosen):not(.staged):not(.pending) { opacity: .45; transition: opacity .15s; }
+  /* Once an answer is picked (staged or recorded), the other options and the controls read as disabled; hover or focus wakes a part back up.
+     The question's body stays at full strength: it is what you re-read to check the pick. */
+  .card.picked .why, .card.picked .note-taste, .card.picked .answer-row, .card.picked .links, .card.picked .opt:not(.chosen):not(.staged):not(.pending) { opacity: .45; transition: opacity .15s; }
   .card.picked .opt:not(.chosen):not(.staged):not(.pending):hover, .card.picked .answer-row:focus-within, .card.picked .links:hover { opacity: 1; }
   .opt.text-answer { cursor: default; } .opt.text-answer .tag { color: var(--ok); } .opt.text-answer:hover { border-color: var(--ok); }
   .opt.staged { border-color: var(--stage); box-shadow: 0 0 0 1px var(--stage); background: var(--stage-soft); }
@@ -198,6 +228,10 @@
   .procon ul { margin: 0; padding-left: 16px; } .procon li { margin: 0 0 3px; }
   .procon .pro li::marker { color: var(--ok); } .procon .con li::marker { color: var(--accent); }
   aside .compose { padding: 12px 22px 18px; border-top: 1px solid var(--rule); display: grid; gap: 8px; } aside .compose button { justify-self: end; }
+  aside .compose-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .attach-error { font-size: 13px; color: var(--accent); }
+  .shots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .shots img { display: block; max-width: 100%; max-height: 160px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); }
 
   footer { grid-row: 4; grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 12px 24px; border-top: 1px solid var(--rule); background: var(--panel); }
   footer .staged-list { font-size: 13px; color: var(--ink-2); flex: 1; } footer .staged-list b { color: var(--stage); } footer .staged-list .sent { color: var(--stage); display: inline-flex; align-items: center; gap: 6px; }
@@ -271,6 +305,137 @@
     .dot.working { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
     #finish.ready { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
   }
+  /* ---- Notebook look ----
+     The light theme, drawn like a page of a dotted notebook: cream paper, ink outlines, hard
+     offset shadows, slightly uneven corners, a handwritten face for headings, and four pastel
+     markers with one job each: yellow = act (Send, the selected question), blue = recommended,
+     green = answered, peach = staged or needs care. Everything sits under
+     :root[data-look="notebook"], which the page sets whenever the effective theme is light, so
+     the dark theme and every layout rule above stay as they were. */
+  :root[data-look="notebook"] {
+    --nb-paper: #fbfaf5; --nb-dot: #dcd7c8; --nb-surface: #ffffff; --nb-surface-2: #f3f1e9; --nb-line: #cfcab9;
+    --nb-blue: #c8defb; --nb-blue-ink: #1b4d8c; --nb-yellow: #ffe68c; --nb-yellow-ink: #6b5000;
+    --nb-peach: #ffcdb0; --nb-peach-ink: #8f3209; --nb-green: #c3eac7; --nb-green-ink: #1c6832;
+    --nb-stroke: 2.5px;
+    --nb-shadow-sm: 2px 2px 0 0 var(--ink); --nb-shadow-md: 3px 3px 0 0 var(--ink); --nb-shadow: 4px 4px 0 0 var(--ink);
+    --nb-r-card: 16px 5px 18px 6px / 6px 18px 5px 16px; --nb-r-alt: 6px 17px 5px 15px / 15px 5px 17px 6px;
+    --nb-r-btn: 12px 20px 10px 18px / 18px 10px 20px 12px; --nb-r-pill: 24px 18px 22px 16px / 16px 22px 18px 24px;
+    --nb-r-input: 7px 11px 6px 10px / 10px 6px 11px 7px;
+    --bg: var(--nb-paper); --panel: var(--nb-surface); --ink: #161616; --ink-2: #3b3a36; --ink-3: #64625b;
+    --rule: var(--nb-line); --hover: var(--nb-surface-2);
+    --accent: var(--nb-blue-ink); --accent-soft: var(--nb-blue); --accent-line: var(--nb-blue-ink);
+    --ok: var(--nb-green-ink); --ok-soft: var(--nb-green); --ok-deep: #14502a; --ok-pulse: #2f8a4a;
+    --stage: var(--nb-peach-ink); --stage-soft: var(--nb-peach); --stage-line: var(--ink); --warn-soft: var(--nb-peach);
+    --on-fill: #ffffff;
+    --careful: var(--nb-peach-ink); --careful-soft: var(--nb-peach); --careful-line: var(--ink);
+    --taste: #4f3d7a; --taste-soft: #e6defa; --taste-line: var(--ink);
+    --check-ink: var(--nb-yellow-ink); --skim-ink: var(--ink-2);
+    --chip-g-bg: var(--nb-green); --chip-g-ink: var(--nb-green-ink); --chip-g-line: var(--nb-green-ink);
+    --chip-x-bg: var(--nb-yellow); --chip-x-ink: var(--nb-yellow-ink); --chip-x-line: var(--nb-yellow-ink);
+    --chip-p-bg: var(--nb-peach); --chip-p-ink: var(--nb-peach-ink); --chip-p-line: var(--nb-peach-ink);
+    --serif: "Kalam", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    /* Paper colours (the header's paper button cycles them; the server remembers the choice).
+       Each is a pale tint, so every ink and marker colour keeps its contrast on it. */
+    &[data-paper="blue"] { --nb-paper: #e9f1fc; --nb-dot: #c3d3ea; }
+    &[data-paper="yellow"] { --nb-paper: #fff8dc; --nb-dot: #e6d9a3; }
+    &[data-paper="green"] { --nb-paper: #e9f6ea; --nb-dot: #c2dcc5; }
+    &[data-paper="white"] { --nb-paper: #ffffff; --nb-dot: #e2e0d8; }
+    body { background-image: radial-gradient(circle at 2px 2px, var(--nb-dot) 1.1px, transparent 1.3px); background-size: 24px 24px; }
+    ::selection { background: var(--nb-yellow); }
+    :focus-visible { outline: 3px dashed var(--nb-blue-ink); outline-offset: 2px; }
+    code, .md pre code { font-family: var(--mono); }
+
+    #banner { color: var(--ink); border-bottom: var(--nb-stroke) solid var(--ink); font-weight: 500; }
+    #banner.done { color: var(--ink); }
+    header { border-bottom: var(--nb-stroke) solid var(--ink); }
+    header h1 { font-weight: 700; font-size: 25px; line-height: 1.1; }
+    .dot { box-shadow: 0 0 0 1.5px var(--ink); } .dot.unheard { box-shadow: inset 0 0 0 1.5px var(--stage), 0 0 0 1.5px var(--ink); }
+    #progress { height: 3px; bottom: -3px; }
+    .info { border-width: 1.5px; font-style: normal; }
+    .info::after, #terms, #levels { border: var(--nb-stroke) solid var(--ink); border-radius: var(--nb-r-alt); box-shadow: var(--nb-shadow); }
+    .term { border-bottom: 1.5px dashed var(--rule); } .term b { font-weight: 700; font-size: 17px; }
+    .lv-row { border-bottom: 1.5px dashed var(--rule); }
+
+    button { font-weight: 600; border: 2px solid var(--ink); border-radius: var(--nb-r-btn); box-shadow: var(--nb-shadow-sm); transition: transform .12s, box-shadow .12s; }
+    button:hover { border-color: var(--ink); transform: translate(-1px, -1px); box-shadow: var(--nb-shadow-md); }
+    button:active { transform: translate(2px, 2px); box-shadow: 0 0 0 0 var(--ink); }
+    button.primary, button.primary:hover { background: var(--nb-yellow); border-color: var(--ink); color: var(--ink); box-shadow: var(--nb-shadow-md); }
+    button:disabled, button.primary:disabled, #finish:disabled, #explore:disabled, #visualize:disabled { background: var(--nb-surface-2); border-color: var(--ink-3); color: var(--ink-3); box-shadow: none; transform: none; cursor: not-allowed; }
+    #finish.ready, #finish-yes.ready { background: var(--nb-green); border-color: var(--ink); color: var(--ink); }
+    #finish.ready { animation: nb-ready 1.2s ease-in-out infinite; }
+    #finish.ready:hover, #finish-yes.ready:hover { background: var(--nb-green); border-color: var(--ink); }
+    textarea { border: 2px solid var(--ink); border-radius: var(--nb-r-input); }
+    textarea:focus { border-color: var(--ink); box-shadow: 3px 3px 0 0 var(--nb-blue-ink); }
+    textarea::placeholder { color: var(--ink-3); }
+    #subagent-opt input { accent-color: var(--ink); }
+
+    nav { border-right: var(--nb-stroke) solid var(--ink); }
+    nav .note { border: 2px solid var(--ink); border-radius: var(--nb-r-alt); box-shadow: var(--nb-shadow-sm); background: var(--nb-yellow); color: var(--ink); }
+    nav .round { font-weight: 600; } nav .round.current { color: var(--ink); }
+    .item { border-bottom: 1.5px dashed transparent; }
+    .item.selected { background: var(--nb-yellow); box-shadow: inset 4px 0 0 var(--ink); }
+    .item .id { font-family: var(--mono); }
+    .item .mark.open, .item .mark.reopened { color: var(--nb-blue-ink); }
+
+    main { background: transparent; }
+    #visual { border-right: var(--nb-stroke) solid var(--ink); }
+    #visual-strip { border-bottom: 2px solid var(--ink); }
+    .card { max-width: 760px; background: var(--nb-surface); border: var(--nb-stroke) solid var(--ink); border-radius: var(--nb-r-card); box-shadow: var(--nb-shadow); padding: 24px 26px 26px; }
+    .card h2 { font-weight: 700; font-size: 32px; line-height: 1.12; }
+    .crumb { font-family: var(--mono); }
+    .imp { border: 1.5px solid var(--ink); border-radius: var(--nb-r-pill); }
+    .imp.check { background: var(--nb-yellow); } .imp.skim { background: var(--nb-surface-2); }
+    .opt { border: 2px solid var(--ink); border-radius: var(--nb-r-alt); box-shadow: var(--nb-shadow-sm); transition: transform .12s, box-shadow .12s; }
+    .opt:nth-child(even) { border-radius: var(--nb-r-card); }
+    .opt:hover { border-color: var(--ink); transform: translate(-1px, -1px); box-shadow: var(--nb-shadow-md); }
+    .opt .k { font-weight: 700; font-size: 22px; line-height: 1; color: var(--ink); }
+    .opt .tag { font-weight: 600; }
+    .opt.rec { background: var(--nb-blue); border-color: var(--ink); }
+    .opt.lean { background: var(--taste-soft); border-color: var(--ink); }
+    .opt.chosen { background: var(--nb-green); border-color: var(--ink); }
+    .opt.text-answer:hover { border-color: var(--ink); transform: none; box-shadow: var(--nb-shadow-sm); }
+    .opt.staged { background: var(--nb-peach); border-color: var(--ink); box-shadow: var(--nb-shadow-md); }
+    .opt.staged .k, .opt.staged .tag { color: var(--nb-peach-ink); }
+    .opt.pending { border-color: var(--ink); border-style: dashed; box-shadow: none; }
+    .locked .opt:hover { border-color: var(--ink); transform: none; box-shadow: var(--nb-shadow-sm); }
+    .chip { border-width: 1.5px; border-radius: var(--nb-r-pill); font-weight: 600; }
+    .why { border-left: 4px solid var(--nb-blue-ink); padding-left: 12px; } .why.lean { border-left-color: var(--taste); }
+    .staged-line, .pending-line { font-weight: 500; }
+    .links a { text-decoration: underline dashed; text-underline-offset: 3px; }
+
+    .md pre { border: 1.5px solid var(--ink); border-radius: var(--nb-r-input); background: var(--nb-surface-2); }
+    .md table { border: 2px solid var(--ink); background: var(--nb-surface); }
+    .md th { background: var(--nb-surface-2); border-bottom: 2px solid var(--ink); padding: 7px 12px; }
+    .md td { border-bottom: 1.5px dashed var(--rule); padding: 7px 12px; }
+    .md tbody tr:last-child td { border-bottom: 0; }
+
+    aside { border-left: var(--nb-stroke) solid var(--ink); background: var(--nb-surface); }
+    aside .head h3 { color: var(--ink-2); }
+    aside .head .sub { font-weight: 700; font-size: 19px; line-height: 1.2; }
+    .msg, .empty-thread, .explore-head, .explore-wait { border-top: 1.5px dashed var(--rule); }
+    .msg .who { font-weight: 600; } .msg.agent .who { color: var(--nb-blue-ink); }
+    .msg.staged { border: 2px solid var(--ink); border-radius: var(--nb-r-alt); box-shadow: var(--nb-shadow-sm); margin: 10px -6px 4px; }
+    .procon th { border-bottom: 2px solid var(--ink); } .procon td { border-bottom: 1.5px dashed var(--rule); }
+    .procon td.k { font-weight: 700; color: var(--ink); } .procon .con li::marker { color: var(--nb-peach-ink); }
+    aside .compose { border-top: 2px solid var(--ink); background: var(--nb-surface-2); }
+    .shots img { border: 2px solid var(--ink); border-radius: var(--nb-r-input); box-shadow: var(--nb-shadow-sm); }
+    .attach-error { color: var(--nb-peach-ink); font-weight: 500; }
+
+    footer { border-top: var(--nb-stroke) solid var(--ink); }
+    footer .warn { color: var(--nb-peach-ink); font-weight: 500; }
+
+    @media (max-width: 760px) {
+      nav { border-right: 0; border-bottom: var(--nb-stroke) solid var(--ink); }
+      aside { border-left: 0; border-top: var(--nb-stroke) solid var(--ink); }
+      .card { padding: 18px 16px 20px; box-shadow: var(--nb-shadow-md); } .card h2 { font-size: 25px; }
+      #visual { border-right: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) { button:hover, button:active, .opt:hover { transform: none; } }
+  }
+  @keyframes nb-ready { 50% { background-color: #ffe68c; } }
 </style>
 </head>
 <body>
@@ -291,6 +456,7 @@
   <button id="visualize" type="button" hidden>Visualize</button>
   <span id="subagent-opt" hidden><input type="checkbox" id="use-subagent" checked><label for="use-subagent">Use subagent</label><span id="subagent-info" class="info" tabindex="0" role="img" aria-label="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster." data-tip="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster.">i</span></span>
   <span class="status"><span class="dot" id="agent-dot"></span><span id="agent-status">connecting…</span></span>
+  <button id="paper-toggle" type="button" title="Paper colour"><span class="swatch"></span></button>
   <button id="theme-toggle" type="button" data-mode="system">
     <svg class="i-system" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.7a6.3 6.3 0 0 1 0 12.6z" fill="currentColor"/></svg>
     <svg class="i-light" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1v1.8M8 13.2V15M1 8h1.8M13.2 8H15M3 3l1.3 1.3M11.7 11.7L13 13M13 3l-1.3 1.3M4.3 11.7L3 13"/></g></svg>
@@ -338,6 +504,50 @@ const md = (s) => {
     .replace(/\0LINK(\d+)\0/g, (m, n) => links[Number(n)] ?? m)
     .replace(/\0CODE(\d+)\0/g, (m, n) => codes[Number(n)] ?? m);
 };
+// Block markdown for a question's body and the agent's thread replies: paragraphs, lists,
+// fenced code and pipe tables. Keep in sync with mdBlock in markdown.mjs.
+const BULLET = /^\s*[-*]\s+(.*)$/;
+const NUMBER = /^\s*\d+[.)]\s+(.*)$/;
+const FENCE = /^\s*```/;
+const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+const cellsOf = (line) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+const tableAt = (lines, i) => lines[i].includes("|") && i + 1 < lines.length && lines[i + 1].includes("|") && TABLE_RULE.test(lines[i + 1]);
+function mdBlock(text) {
+  const lines = String(text ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length;) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    if (FENCE.test(line)) {
+      const code = [];
+      for (i++; i < lines.length && !/^\s*```\s*$/.test(lines[i]); i++) code.push(lines[i]);
+      i++; // the closing fence (or the end of the text)
+      out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`);
+      continue;
+    }
+    if (tableAt(lines, i)) {
+      const head = cellsOf(lines[i]);
+      const rows = [];
+      for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes("|"); i++) rows.push(cellsOf(lines[i]));
+      // Every row is cut or padded to the header's width, so the table stays a rectangle.
+      const tr = (cells, tag) => `<tr>${head.map((_, c) => `<${tag}>${md(cells[c] ?? "")}</${tag}>`).join("")}</tr>`;
+      out.push(`<div class="md-table"><table><thead>${tr(head, "th")}</thead><tbody>${rows.map((r) => tr(r, "td")).join("")}</tbody></table></div>`);
+      continue;
+    }
+    const list = BULLET.test(line) ? ["ul", BULLET] : NUMBER.test(line) ? ["ol", NUMBER] : null;
+    if (list) {
+      const [tag, re] = list;
+      const items = [];
+      for (; i < lines.length && re.test(lines[i]); i++) items.push(`<li>${md(lines[i].match(re)[1])}</li>`);
+      out.push(`<${tag}>${items.join("")}</${tag}>`);
+      continue;
+    }
+    const para = [];
+    for (; i < lines.length && lines[i].trim() && !FENCE.test(lines[i]) && !BULLET.test(lines[i]) && !NUMBER.test(lines[i]) && !tableAt(lines, i); i++) para.push(lines[i]);
+    out.push(`<p>${md(para.join("\n"))}</p>`);
+  }
+  return out.join("");
+}
 // ---- markdown END ----
 const WORKING_GRACE_MS = 5 * 60 * 1000;
 const DRAW_GRACE_MS = 10 * 60 * 1000; // a background draw older than this is treated as stuck: Regenerate comes back
@@ -356,7 +566,7 @@ let lastOk = Date.now(), gone = false, confirmFinish = false, intentOpen = false
 // listener counts as listening, so the page never warns on a guess.
 let listener = null;
 let local = fresh();
-function fresh() { return { staged: {}, pending: [], drafts: {}, view: "questions", vfeedback: [], subagent: true }; }
+function fresh() { return { staged: {}, pending: [], drafts: {}, view: "questions", vfeedback: [], vimages: [], subagent: true }; }
 function load() { local = fresh(); try { const v = localStorage.getItem(storeKey); if (v) local = Object.assign(fresh(), JSON.parse(v)); } catch {} }
 function save() { try { localStorage.setItem(storeKey, JSON.stringify(local)); } catch {} }
 
@@ -437,7 +647,7 @@ function onState() {
 
 // ---- staging ----
 const st = (id) => (local.staged[id] = local.staged[id] || {});
-const prune = (id) => { const s = local.staged[id]; if (s && !s.answer && !s.defer && !s.reopen && !(s.thread && s.thread.length)) delete local.staged[id]; };
+const prune = (id) => { const s = local.staged[id]; if (s && !s.answer && !s.defer && !s.reopen && !(s.thread && s.thread.length) && !(s.images && s.images.length)) delete local.staged[id]; };
 function stageAnswer(id, answer) { const s = st(id); s.answer = answer; delete s.defer; delete s.reopen; commit(); }
 // Clicking an option of a multi question toggles it in the staged set. The set starts from
 // what is staged, else from the recorded answer, so changing an answer edits it instead of
@@ -459,6 +669,35 @@ function stageDefer(id) { const s = st(id); s.defer = true; delete s.answer; del
 function stageReopen(id) { const s = st(id); s.reopen = true; delete s.answer; delete s.defer; commit(); }
 function clearStaged(id) { const s = local.staged[id]; if (s) { delete s.answer; delete s.defer; delete s.reopen; prune(id); } commit(); }
 function removeThread(id, i) { const s = local.staged[id]; if (s && s.thread) { s.thread.splice(i, 1); prune(id); } commit(); }
+// ---- screenshots: an image pasted, dropped or picked on a question is uploaded at once
+// (POST /attach stores it in the session folder) and its name is staged like a note. The Send
+// carries {type:"image", name}; the server adds the file's path for the agent to open. ----
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const MAX_IMAGE = 5 * 1024 * 1024;
+const attachmentUrl = (name) => withToken("/attachment/" + encodeURIComponent(name));
+const thumbs = (names) => (Array.isArray(names) && names.length ? `<div class="shots">${names.map((n) => `<a href="${esc(attachmentUrl(n))}" target="_blank" rel="noopener noreferrer"><img src="${esc(attachmentUrl(n))}" alt="Screenshot" loading="lazy"></a>`).join("")}</div>` : "");
+let uploading = 0, attachError = "";
+async function attachImages(id, files) {
+  const list = [...(files || [])].filter((f) => f && typeof f.type === "string" && f.type.startsWith("image/"));
+  const onVisual = id === "__visual"; // a screenshot about the visual, staged beside the feedback notes
+  if (!list.length || locked() || (onVisual ? !hasVisual() : !byId(id))) return;
+  attachError = "";
+  for (const f of list) {
+    if (!IMAGE_TYPES.includes(f.type)) { attachError = "Screenshots must be PNG, JPEG, WebP or GIF."; continue; }
+    if (f.size > MAX_IMAGE) { attachError = "That image is over 5 MB; crop it or save it smaller."; continue; }
+    uploading++; render();
+    let j = {};
+    try { const r = await fetch(withToken("/attach"), { method: "POST", headers: { "content-type": f.type }, body: f }); j = await r.json().catch(() => ({})); } catch { j = {}; }
+    uploading--;
+    if (j.ok && j.name) { if (onVisual) local.vimages.push(j.name); else { const s = st(id); (s.images = s.images || []).push(j.name); } } else attachError = "Could not attach the image: " + (j.error || "no server");
+  }
+  commit();
+}
+function removeImage(id, i) { const s = local.staged[id]; if (s && s.images) { s.images.splice(i, 1); prune(id); } commit(); }
+function removeVisualImage(i) { local.vimages.splice(i, 1); commit(); }
+// Where a pasted or dropped image goes: the selected question, or the visual while it is on screen.
+const attachTarget = () => (locked() ? null : activeView() === "visualize" ? "__visual" : byId(selected) ? selected : null);
+const imagesOf = (e) => [...((e.clipboardData || e.dataTransfer || {}).files || [])].filter((f) => f.type.startsWith("image/"));
 function commit() { save(); render(); }
 // ---- pending: sent, not yet recorded by the agent (agent.handled < seq) ----
 const pendingActions = (id) => local.pending.flatMap((p) => p.actions.filter((a) => a.q === id));
@@ -476,8 +715,8 @@ const allSettled = () => qs().length > 0 && !qs().some(isOpen);
 // while the agent works, since it is busy with a send then rather than waiting for the next.
 const unheard = () => !!S && !S.finished && !gone && !!listener && listener.listening === false && (S.agent || {}).status !== "working";
 function stagedCount() {
-  let n = local.vfeedback.length + typedNotes().length;
-  for (const s of Object.values(local.staged)) n += (s.answer ? 1 : 0) + (s.defer ? 1 : 0) + (s.reopen ? 1 : 0) + (s.thread ? s.thread.length : 0);
+  let n = local.vfeedback.length + local.vimages.length + typedNotes().length;
+  for (const s of Object.values(local.staged)) n += (s.answer ? 1 : 0) + (s.defer ? 1 : 0) + (s.reopen ? 1 : 0) + (s.thread ? s.thread.length : 0) + (s.images ? s.images.length : 0);
   return n;
 }
 // Text typed in a discussion or feedback box but never added used to be left behind by Send
@@ -504,8 +743,10 @@ function buildActions() {
     if (s.defer) out.push({ q, type: "defer" });
     if (s.answer) { const a = { q, type: "answer", kind: s.answer.kind }; if (s.answer.option) a.option = s.answer.option; if (s.answer.options) a.options = s.answer.options; if (s.answer.text) a.text = s.answer.text; out.push(a); }
     for (const t of s.thread || []) out.push({ q, type: "thread", text: t });
+    for (const name of s.images || []) out.push({ q, type: "image", name });
   }
   for (const t of local.vfeedback) out.push({ type: "visual-feedback", text: t, subagent: useSubagent() });
+  for (const name of local.vimages) out.push({ type: "image", name, subagent: useSubagent() }); // no q: it is about the visual
   return out;
 }
 function sendState(needStaged = true) {
@@ -537,7 +778,7 @@ async function send() {
   carryTyped();
   const actions = buildActions();
   const j = await post(actions);
-  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
+  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; local.vimages = []; confirmFinish = false; commit(); }
 }
 // Finish is not staged: confirming ships everything staged plus the finish action in one event, right away.
 async function finishNow() {
@@ -545,7 +786,7 @@ async function finishNow() {
   carryTyped();
   const actions = buildActions().concat([visual() ? { type: "finish", subagent: useSubagent() } : { type: "finish" }]);
   const j = await post(actions);
-  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
+  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; local.vimages = []; confirmFinish = false; commit(); }
 }
 // Visualize is not staged either: the first click (and Regenerate) is a generate request, like Explore deeper.
 async function visualize() {
@@ -741,7 +982,7 @@ function renderMain() {
       <div class="crumb">${crumb.join("")}</div>
       ${pill}
       <div class="title-row"><h2>${esc(q.title)}</h2>${exploreBtn}</div>
-      <p class="body">${md(q.body)}</p>
+      <div class="body md">${mdBlock(q.body)}</div>
       ${opts && isMulti(q) ? `<p class="multi-hint">Pick one or more</p>` : ""}
       ${opts ? `<ul class="opts">${opts}</ul>` : ""}
       ${why}${stagedLine}${controls}
@@ -764,9 +1005,12 @@ function renderAside() {
   if (!q) { aside.innerHTML = ""; return; }
   const s = local.staged[q.id] || {}; const lk = locked(); const d = local.drafts[q.id] || {};
   const thread = Array.isArray(q.thread) ? q.thread : [];
-  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${esc(m.who)}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text">${md(m.text)}</div></div>`).join("")
+  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${esc(m.who)}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text md">${m.who === "agent" ? mdBlock(m.text) : `<p>${md(m.text)}</p>`}</div>${thumbs(m.images)}</div>`).join("")
     + pendingActions(q.id).filter((a) => a.type === "thread").map((a) => `<div class="msg user pending"><div class="who"><span class="spin"></span>you · sending</div><div class="text">${md(a.text)}</div></div>`).join("")
-    + (s.thread || []).map((t, i) => `<div class="msg user staged"><div class="who">you · staged</div><div class="text">${md(t)}</div>${lk ? "" : `<a href="#" class="rm" data-rm="${i}" title="Remove">×</a>`}</div>`).join("");
+    + (s.thread || []).map((t, i) => `<div class="msg user staged"><div class="who">you · staged</div><div class="text">${md(t)}</div>${lk ? "" : `<a href="#" class="rm" data-rm="${i}" title="Remove">×</a>`}</div>`).join("")
+    + pendingActions(q.id).filter((a) => a.type === "image").map((a) => `<div class="msg user pending"><div class="who"><span class="spin"></span>you · sending screenshot</div>${thumbs([a.name])}</div>`).join("")
+    + (s.images || []).map((n, i) => `<div class="msg user staged"><div class="who">you · staged screenshot</div>${thumbs([n])}${lk ? "" : `<a href="#" class="rm" data-rmi="${i}" title="Remove">×</a>`}</div>`).join("")
+    + (uploading ? `<div class="msg user pending"><div class="who"><span class="spin"></span>uploading screenshot…</div></div>` : "");
   const rec = q.rec || {};
   let explore = "";
   if (q.explore && Array.isArray(q.explore.rows) && q.explore.rows.length) {
@@ -779,24 +1023,33 @@ function renderAside() {
   aside.innerHTML = `
     <div class="head"><h3>Discussion</h3><div class="sub">${esc(q.id).toUpperCase()} · ${esc(q.title)}<span class="count">${thread.length} message${thread.length === 1 ? "" : "s"}</span></div></div>
     <div class="msgs">${explore}${msgs || (explore ? "" : `<div class="empty-thread">Nothing yet. Ask anything about this question; the agent answers here on the next send.</div>`)}</div>
-    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="Dig deeper on ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><button id="stage-thread" type="button" title="Stage message (⌘↩)">Add to discussion</button></div>`}`;
+    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="Dig deeper on ${esc(q.id).toUpperCase()}… paste or drop a screenshot here">${esc(d.thread || "")}</textarea>${attachError ? `<div class="attach-error" role="alert">${esc(attachError)}</div>` : ""}<div class="compose-row"><input type="file" id="shot-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><button id="shot-pick" type="button" title="Attach a screenshot to this question (or paste / drop one)">Attach screenshot</button><button id="stage-thread" type="button" title="Stage message (⌘↩)">Add to discussion</button></div></div>`}`;
   aside.querySelectorAll("[data-rm]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeThread(q.id, Number(a.dataset.rm)); }));
+  aside.querySelectorAll("[data-rmi]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeImage(q.id, Number(a.dataset.rmi)); }));
   if (lk) return;
+  $("shot-pick").onclick = () => $("shot-file").click();
+  $("shot-file").onchange = (e) => { const files = [...e.target.files]; e.target.value = ""; attachImages(q.id, files); };
   $("stage-thread").onclick = () => { const t = $("thread-in").value.trim(); if (t) stageThread(q.id, t); };
   $("thread-in").oninput = (e) => { (local.drafts[q.id] = local.drafts[q.id] || {}).thread = e.target.value; save(); renderFooter(); };
 }
 function renderFeedback(aside) {
   const v = visual(); const lk = locked(); const d = local.drafts.__visual || {};
   const thread = Array.isArray(v.thread) ? v.thread : [];
-  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${esc(m.who)}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text">${md(m.text)}</div></div>`).join("")
+  const msgs = thread.map((m) => `<div class="msg ${m.who === "agent" ? "agent" : "user"}"><div class="who">${esc(m.who)}${m.at ? " · " + timeOf(m.at) : ""}</div><div class="text md">${m.who === "agent" ? mdBlock(m.text) : `<p>${md(m.text)}</p>`}</div>${thumbs(m.images)}</div>`).join("")
     + pendingOfType("visual-feedback").map((a) => `<div class="msg user pending"><div class="who"><span class="spin"></span>you · sending</div><div class="text">${md(a.text)}</div></div>`).join("")
-    + local.vfeedback.map((t, i) => `<div class="msg user staged"><div class="who">you · staged</div><div class="text">${md(t)}</div>${lk ? "" : `<a href="#" class="rm" data-rmf="${i}" title="Remove">×</a>`}</div>`).join("");
+    + local.vfeedback.map((t, i) => `<div class="msg user staged"><div class="who">you · staged</div><div class="text">${md(t)}</div>${lk ? "" : `<a href="#" class="rm" data-rmf="${i}" title="Remove">×</a>`}</div>`).join("")
+    + local.pending.flatMap((p) => p.actions.filter((a) => a.type === "image" && !a.q)).map((a) => `<div class="msg user pending"><div class="who"><span class="spin"></span>you · sending screenshot</div>${thumbs([a.name])}</div>`).join("")
+    + local.vimages.map((n, i) => `<div class="msg user staged"><div class="who">you · staged screenshot</div>${thumbs([n])}${lk ? "" : `<a href="#" class="rm" data-rmvi="${i}" title="Remove">×</a>`}</div>`).join("")
+    + (uploading ? `<div class="msg user pending"><div class="who"><span class="spin"></span>uploading screenshot…</div></div>` : "");
   aside.innerHTML = `
     <div class="head"><h3>Visual feedback</h3><div class="sub">${v.kind === "diagram" ? "Diagram" : "Prototype"} · v${esc(v.version)}<span class="count">${thread.length} message${thread.length === 1 ? "" : "s"}</span></div></div>
     <div class="msgs">${msgs || `<div class="empty-thread">Nothing yet. Say what is wrong or missing in the visual; the agent redraws it on the next send. If a note contradicts an answered question, that question is reopened for you.</div>`}</div>
-    ${lk ? "" : `<div class="compose"><textarea id="feedback-in" placeholder="Feedback on the visual…">${esc(d.thread || "")}</textarea><button id="stage-feedback" type="button" title="Stage feedback (⌘↩)">Add feedback</button></div>`}`;
+    ${lk ? "" : `<div class="compose"><textarea id="feedback-in" placeholder="Feedback on the visual… paste or drop a screenshot here">${esc(d.thread || "")}</textarea>${attachError ? `<div class="attach-error" role="alert">${esc(attachError)}</div>` : ""}<div class="compose-row"><input type="file" id="shot-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><button id="shot-pick" type="button" title="Attach a screenshot to your feedback (or paste / drop one)">Attach screenshot</button><button id="stage-feedback" type="button" title="Stage feedback (⌘↩)">Add feedback</button></div></div>`}`;
   aside.querySelectorAll("[data-rmf]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeFeedback(Number(a.dataset.rmf)); }));
+  aside.querySelectorAll("[data-rmvi]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeVisualImage(Number(a.dataset.rmvi)); }));
   if (lk) return;
+  $("shot-pick").onclick = () => $("shot-file").click();
+  $("shot-file").onchange = (e) => { const files = [...e.target.files]; e.target.value = ""; attachImages("__visual", files); };
   $("stage-feedback").onclick = () => { const t = $("feedback-in").value.trim(); if (t) stageFeedback(t); };
   $("feedback-in").oninput = (e) => { (local.drafts.__visual = local.drafts.__visual || {}).thread = e.target.value; save(); renderFooter(); };
 }
@@ -807,9 +1060,11 @@ function renderFooter() {
     if (s.reopen) bits.push("reopen"); if (s.defer) bits.push("defer");
     if (s.answer) bits.push(keysOf(s.answer).length ? "→ " + keyLabel(s.answer) : "→ text");
     if (s.thread && s.thread.length) bits.push(`+${s.thread.length} msg`);
+    if (s.images && s.images.length) bits.push(`+${s.images.length} screenshot${s.images.length === 1 ? "" : "s"}`);
     return `${esc(id).toUpperCase()} ${bits.join(" ")}`;
   });
   if (local.vfeedback.length) parts.push(`visual +${local.vfeedback.length} msg`);
+  if (local.vimages.length) parts.push(`visual +${local.vimages.length} screenshot${local.vimages.length === 1 ? "" : "s"}`);
   for (const { id } of typedNotes()) parts.push(`${id === "__visual" ? "visual" : esc(id).toUpperCase()} +1 msg typed`);
   const lp = lastPending();
   const sent = !lp ? "" : unheard() ? `<span class="sent">Sent #${lp.seq} · queued until an agent listens</span>`
@@ -846,8 +1101,14 @@ $("levels-toggle").onclick = () => { $("terms").classList.remove("show"); $("lev
 // ---- theme: data-theme forces light/dark; "system" follows the OS via light-dark() ----
 const THEMES = ["system", "light", "dark"];
 let theme = document.documentElement.dataset.theme || "system";
+// The notebook look belongs to the light theme only, so it follows the effective theme: the
+// chosen one, or the OS setting while the choice is "system".
+const prefersDark = matchMedia("(prefers-color-scheme: dark)");
+const applyLook = () => { document.documentElement.dataset.look = theme === "dark" || (theme === "system" && prefersDark.matches) ? "classic" : "notebook"; };
+prefersDark.addEventListener("change", applyLook);
 const applyTheme = () => {
   document.documentElement.dataset.theme = theme;
+  applyLook();
   const b = $("theme-toggle");
   b.dataset.mode = theme;
   b.title = b.ariaLabel = `Theme: ${theme} — click to change`;
@@ -858,9 +1119,39 @@ $("theme-toggle").onclick = () => {
   fetch(withToken("/theme"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ theme }) }).catch(() => {});
 };
 applyTheme();
+// ---- paper: the notebook look's background colour, cycled by its button and kept by the server ----
+const PAPERS = ["cream", "blue", "yellow", "green", "white"];
+let paper = PAPERS.includes(document.documentElement.dataset.paper) ? document.documentElement.dataset.paper : "cream";
+const applyPaper = () => {
+  document.documentElement.dataset.paper = paper;
+  const b = $("paper-toggle");
+  b.title = b.ariaLabel = `Paper: ${paper} — click to change`;
+};
+$("paper-toggle").onclick = () => {
+  paper = PAPERS[(PAPERS.indexOf(paper) + 1) % PAPERS.length];
+  applyPaper();
+  fetch(withToken("/paper"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ paper }) }).catch(() => {});
+};
+applyPaper();
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#terms") && !e.target.closest("#terms-toggle")) $("terms").classList.remove("show");
   if (!e.target.closest("#levels") && !e.target.closest("#levels-toggle")) $("levels").classList.remove("show");
+});
+// A screenshot pasted or dropped anywhere on the page is attached to the selected question, or
+// to the visual's feedback while the visual is on screen. Pasted text is left alone: only a clipboard that holds an image is taken.
+document.addEventListener("paste", (e) => {
+  const files = imagesOf(e);
+  const to = attachTarget();
+  if (!files.length || !to) return;
+  e.preventDefault(); attachImages(to, files);
+});
+document.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); });
+document.addEventListener("drop", (e) => {
+  if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
+  e.preventDefault(); // never let a dropped file navigate the tab away from the grill
+  const files = imagesOf(e);
+  const to = attachTarget();
+  if (files.length && to) attachImages(to, files);
 });
 document.addEventListener("keydown", (e) => {
   if (!((e.metaKey || e.ctrlKey) && e.key === "Enter")) return;

@@ -1258,3 +1258,132 @@ test("serve --open: no opener (headless) or a failing one leaves one stderr note
     assert.equal(JSON.parse(await s.out.nth(2)).seq, 1, `${why}: stdout untouched`);
   }
 });
+
+// A 1x1 PNG: enough for the server's magic-byte check.
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+const attach = (url, body, headers = { "content-type": "image/png" }) => fetch(url + "attach", { method: "POST", headers, body });
+
+test("attach: an image is stored under attachments/ with a server-minted name and served back as an image", async (t) => {
+  const { session } = newSession(tmp("grill-att-"));
+  const s = await startServe(session); t.after(s.stop);
+  const r = await attach(s.ready.url, PNG);
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.ok, true);
+  assert.match(j.name, /^[a-z0-9]+-[a-f0-9]{8}\.png$/);
+  assert.deepEqual(readFileSync(join(session, "attachments", j.name)), PNG);
+  const g = await fetch(s.ready.url + "attachment/" + j.name);
+  assert.equal(g.status, 200);
+  assert.equal(g.headers.get("content-type"), "image/png");
+  assert.equal(g.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(Buffer.from(await g.arrayBuffer()), PNG);
+});
+
+test("attach: the type comes from the bytes, not the header; non-images, oversized bodies and foreign origins are refused", async (t) => {
+  const { session } = newSession(tmp("grill-att2-"));
+  const s = await startServe(session); t.after(s.stop);
+  const jpg = await (await attach(s.ready.url, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]), { "content-type": "image/png" })).json();
+  assert.match(jpg.name, /\.jpg$/);
+  for (const body of ["<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>", "<html>", "plain text"]) {
+    assert.equal((await attach(s.ready.url, body)).status, 415, body);
+  }
+  assert.equal((await attach(s.ready.url, Buffer.alloc(5 * 1024 * 1024 + 1, 1))).status, 413);
+  assert.equal((await attach(s.ready.url, PNG, { "content-type": "image/png", origin: "http://evil.example" })).status, 403);
+  assert.equal(readdirSync(join(session, "attachments")).length, 1);
+});
+
+test("attachment: only names this server mints are served; anything else is 404", async (t) => {
+  const { session } = newSession(tmp("grill-att3-"));
+  const s = await startServe(session); t.after(s.stop);
+  for (const name of ["nope-00000000.png", "..%2Fstate.json", "x.svg", ""]) {
+    assert.equal((await fetch(s.ready.url + "attachment/" + name)).status, 404, name);
+  }
+});
+
+test("send: an image action gets the attachment's absolute path from the server; an unknown name is refused", async (t) => {
+  const { session } = newSession(tmp("grill-att4-"));
+  const s = await startServe(session); t.after(s.stop);
+  const { name } = await (await attach(s.ready.url, PNG)).json();
+  const ok = await post(s.ready.url, { actions: [{ q: "q1", type: "image", name, path: "/etc/passwd" }] });
+  assert.equal(ok.status, 200);
+  const line = JSON.parse(await s.out.nth(2));
+  assert.deepEqual(line.actions, [{ q: "q1", type: "image", name, path: join(session, "attachments", name) }]);
+  for (const bad of ["missing-00000000.png", "../state.json", 7, undefined]) {
+    assert.equal((await post(s.ready.url, { actions: [{ q: "q1", type: "image", name: bad }] })).status, 400, String(bad));
+  }
+  assert.equal(readFileSync(join(session, "events.jsonl"), "utf8").trim().split("\n").length, 1);
+});
+
+test("patch: a thread message may carry images, and only as attachment names", () => {
+  const { session } = newSession(tmp("grill-att5-"));
+  const patch = (p) => spawnSync(process.execPath, [SERVER, "patch", "--session", session], { input: JSON.stringify(p), encoding: "utf8", env });
+  const q = { id: "q1", round: 1, title: "T", rec: { text: "x", why: "y" } };
+  assert.equal(patch({ questions: [{ ...q, thread: [{ who: "user", text: "(screenshot)", images: ["abc123-0a1b2c3d.png"] }] }] }).status, 0);
+  const state = JSON.parse(readFileSync(join(session, "state.json"), "utf8"));
+  assert.deepEqual(state.questions[0].thread[0].images, ["abc123-0a1b2c3d.png"]);
+  for (const images of [["../x.png"], "abc123-0a1b2c3d.png", [3]]) {
+    const r = patch({ questions: [{ id: "q1", thread: [{ who: "user", text: "x", images }] }] });
+    assert.equal(r.status, 2, JSON.stringify(images));
+    assert.match(r.stderr, /images must be an array of attachment names/);
+  }
+});
+
+test("paper: POST /paper persists the notebook's paper colour beside the theme; neither write drops the other", async (t) => {
+  const a = await startServe(newSession(tmp("grill-p1-")).session); t.after(a.stop);
+  const b = await startServe(newSession(tmp("grill-p2-")).session); t.after(b.stop);
+  const attr = async (url, name) => (await (await fetch(url)).text()).match(new RegExp(`<html[^>]*data-${name}="([^"]+)"`))[1];
+  const set = (url, what, body, origin) => fetch(url + what, { method: "POST", headers: { "content-type": "application/json", ...(origin ? { origin } : {}) }, body: JSON.stringify(body) });
+  assert.equal(await attr(a.ready.url, "paper"), "cream", "defaults to cream");
+  assert.equal((await set(a.ready.url, "theme", { theme: "light" })).status, 200);
+  assert.equal((await set(a.ready.url, "paper", { paper: "blue" })).status, 200);
+  assert.equal(await attr(b.ready.url, "paper"), "blue", "a grill on another port sees it");
+  assert.equal(await attr(b.ready.url, "theme"), "light", "setting the paper kept the theme");
+  assert.equal((await set(a.ready.url, "theme", { theme: "dark" })).status, 200);
+  assert.equal(await attr(a.ready.url, "paper"), "blue", "setting the theme kept the paper");
+  assert.equal((await set(a.ready.url, "paper", { paper: "magenta" })).status, 400);
+  assert.equal((await set(a.ready.url, "paper", { paper: "green" }, "https://evil.example")).status, 403);
+  assert.equal(await attr(a.ready.url, "paper"), "blue", "rejected writes changed nothing");
+});
+
+const fails = (args) => { const r = spawnSync(process.execPath, [SERVER, ...args], { encoding: "utf8", env, timeout: 10_000 }); return { status: r.status, err: r.stderr.trim() }; };
+
+test("cli: a flag a command does not take, or a number that is not one, exits 2 with one line instead of being ignored", () => {
+  const { session } = newSession(tmp("grill-cli-"));
+  for (const [args, re] of [
+    [["wait", "--session", session, "--tiemout", "1"], /^grill: wait does not take --tiemout \(it takes --session, --after, --timeout\)$/],
+    [["wait", "--session", session, "--timeout", "abc"], /^grill: --timeout needs a number of 0 or more, got "abc"$/],
+    [["wait", "--session", session, "--timeout"], /^grill: --timeout needs a number of 0 or more, got nothing$/],
+    [["wait", "--session", session, "--after", "1.5"], /^grill: --after needs a whole number/],
+    [["url", "--session", session, "--timeout", "-1"], /^grill: --timeout needs a number of 0 or more/],
+    [["serve", "--session", session, "--port", "abc"], /^grill: --port needs a whole number from 0 to 65535, got "abc"$/],
+    [["serve", "--session", session, "--port", "70000", "--detach"], /^grill: --port needs a whole number from 0 to 65535/],
+    [["sessions", "--session", session], /^grill: sessions does not take --session/],
+  ]) {
+    const r = fails(args);
+    assert.equal(r.status, 2, args.join(" "));
+    assert.match(r.err, re, args.join(" "));
+  }
+});
+
+test("cli: --key=value is the same as --key value", () => {
+  const { session } = newSession(tmp("grill-eq-"));
+  const r = spawnSync(process.execPath, [SERVER, "wait", `--session=${session}`, "--timeout=0.2"], { encoding: "utf8", env, timeout: 10_000 });
+  assert.equal(r.status, 3, r.stderr);
+  const made = JSON.parse(run(["new", "--topic=a=b"], { cwd: tmp("grill-eq2-") }));
+  assert.equal(JSON.parse(readFileSync(join(made.session, "state.json"), "utf8")).topic, "a=b");
+});
+
+test("stop: ends a detached server and says so; with none running it is a no-op; a stale server.json signals nobody", async () => {
+  const { session } = newSession(tmp("grill-stop-"));
+  assert.deepEqual(JSON.parse(run(["stop", "--session", session])), { ok: true, stopped: false, session });
+  const ready = JSON.parse(run(["serve", "--session", session, "--detach"]));
+  assert.equal((await fetch(ready.url + "state")).status, 200);
+  const out = JSON.parse(run(["stop", "--session", session]));
+  assert.deepEqual(out, { ok: true, stopped: true, pid: ready.pid, session });
+  await assert.rejects(fetch(ready.url + "state"));
+  // server.json still names that pid and url. Point it at this test process: it is alive, but no
+  // grill server answers at the url, so stop must leave it alone.
+  const file = join(session, "server.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), pid: process.pid }));
+  assert.deepEqual(JSON.parse(run(["stop", "--session", session])), { ok: true, stopped: false, session });
+});

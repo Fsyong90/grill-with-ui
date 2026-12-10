@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { md as libMd, esc as libEsc } from "../markdown.mjs";
+import { md as libMd, mdBlock as libMdBlock, esc as libEsc } from "../markdown.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pageHtml = fs.readFileSync(path.join(here, "..", "page.html"), "utf8");
@@ -33,12 +33,13 @@ function loadPageMd() {
   const snippet = pageHtml.slice(begin, end);
   const sandbox = { esc: pageEsc, console };
   vm.createContext(sandbox);
-  vm.runInContext(`${snippet}; globalThis.__md = md;`, sandbox);
+  vm.runInContext(`${snippet}; globalThis.__md = md; globalThis.__mdBlock = mdBlock;`, sandbox);
   assert.equal(typeof sandbox.__md, "function", "md not defined in page.html snippet");
-  return sandbox.__md;
+  assert.equal(typeof sandbox.__mdBlock, "function", "mdBlock not defined in page.html snippet");
+  return sandbox;
 }
 
-const pageMd = loadPageMd();
+const { __md: pageMd, __mdBlock: pageMdBlock } = loadPageMd();
 
 const cases = [
   "Use `code` here",
@@ -94,4 +95,26 @@ test("page.html links open in a new tab", () => {
     pageMd("[docs](https://example.com)"),
     /target="_blank" rel="noopener noreferrer"/
   );
+});
+
+const blockCases = [
+  "",
+  "one paragraph",
+  "first\n\nsecond\nsame paragraph",
+  "- a\n- **b**\n* c",
+  "1. one\n2) two",
+  "intro\n- item\nafter",
+  "```\na < b && `x`\n```",
+  "```js\nunclosed",
+  "| A | B |\n|---|---|\n| 1 | 2 |",
+  "| A | B |\n| :-- | --: |\n| `x` | [l](https://example.com) |\n| short |\n| a \\| b | c | extra |",
+  "a | b is not a table\nnext",
+  "<script>alert(1)</script>\n\n| <b> |\n|---|\n| <i> |",
+  "crlf\r\n\r\n- x\r\n- y",
+];
+
+test("page.html inline mdBlock matches markdown.mjs", () => {
+  for (const input of blockCases) {
+    assert.equal(pageMdBlock(input), libMdBlock(input), `drift on ${JSON.stringify(input)}`);
+  }
 });

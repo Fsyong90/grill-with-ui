@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// grill-with-ui server. Plain Node, no dependencies, no build step.
+// asksimi server. Plain Node, no dependencies, no build step.
 //
 //   new      --topic T [--intent I] [--doc P]         create a session folder under GRILL_HOME, print {session,key,project,id,doc,intent}
 //   serve    --session DIR [--port N] [--host ADDR | --lan] [--open | --open-command P] [--detach]
@@ -19,8 +19,16 @@
 //                                                   (exit 3 on timeout) — for agents without a Monitor tool
 //   url      --session DIR [--timeout S] [--all]    print the running server's url (from server.json);
 //                                                   --all also prints the LAN URL when the server exposes one
+//   stop     --session DIR [--timeout S]            stop the session's running server (verified through its url first);
+//                                                   prints {"ok":true,"stopped":true|false}
 //   patch    --session DIR [--file P]               apply a JSON patch (stdin, or the file P) to state.json: merge,
 //                                                   validate, write atomically, print one short summary line
+//
+// The page can attach screenshots to a question: POST /attach stores one image in the session's
+// attachments/ folder, and an "image" action in a Send carries its absolute path to the agent.
+//
+// Every flag also takes the --key=value form. A flag a command does not know, or a number that
+// is not one, is an error with one line on stderr (exit 2).
 //
 // Session and global file inventory: README.md (Files).
 import http from "node:http";
@@ -34,12 +42,16 @@ import { fileURLToPath } from "node:url";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = path.dirname(SELF);
-const HOME = process.env.GRILL_HOME || path.join(os.homedir(), ".grill-with-ui");
+const HOME = process.env.GRILL_HOME || path.join(os.homedir(), ".asksimi");
 // ui.json is global, not per session: the theme must survive a new grill on a new port.
 const THEMES = ["system", "light", "dark"];
 const uiFile = path.join(HOME, "ui.json");
-const readTheme = () => {
-  try { const t = JSON.parse(fs.readFileSync(uiFile, "utf8")).theme; return THEMES.includes(t) ? t : "system"; } catch { return "system"; }
+// The paper colour of the notebook look (the light theme) is the same kind of choice, kept beside it.
+const PAPERS = ["cream", "blue", "yellow", "green", "white"];
+const readUi = () => {
+  let ui = {};
+  try { const v = JSON.parse(fs.readFileSync(uiFile, "utf8")); if (v && typeof v === "object") ui = v; } catch { /* no prefs yet */ }
+  return { theme: THEMES.includes(ui.theme) ? ui.theme : "system", paper: PAPERS.includes(ui.paper) ? ui.paper : "cream" };
 };
 
 function parseArgs(argv) {
@@ -47,10 +59,40 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith("--")) { o._.push(a); continue; }
+    const eq = a.indexOf("=");
+    if (eq > 2) { o[a.slice(2, eq)] = a.slice(eq + 1); continue; } // --key=value
     const k = a.slice(2), v = argv[i + 1];
     if (v === undefined || v.startsWith("--")) o[k] = true; else { o[k] = v; i++; }
   }
   return o;
+}
+// Each command names the flags it takes. A flag it does not know is an error, not a no-op: a
+// mistyped --tiemout used to be dropped without a word and the default applied.
+const FLAGS = {
+  new: ["topic", "intent", "doc"],
+  serve: ["session", "port", "host", "lan", "open", "open-command", "detach"],
+  sessions: ["all"],
+  pending: ["session"],
+  wait: ["session", "after", "timeout"],
+  url: ["session", "timeout", "all"],
+  stop: ["session", "timeout"],
+  patch: ["session", "file"],
+};
+function checkFlags(cmd, o) {
+  for (const k of Object.keys(o)) {
+    if (k === "_" || FLAGS[cmd].includes(k)) continue;
+    die(`${cmd} does not take --${k} (it takes ${FLAGS[cmd].map((f) => `--${f}`).join(", ") || "no flags"})`);
+  }
+}
+// A numeric flag: absent gives the default; anything that is not a number in range is an error
+// rather than NaN, which used to make `wait --timeout abc` wait forever.
+function numFlag(o, key, dflt, { min = 0, max = Infinity, int = false } = {}) {
+  if (o[key] === undefined) return dflt;
+  const n = o[key] === true || String(o[key]).trim() === "" ? NaN : Number(o[key]);
+  if (!Number.isFinite(n) || n < min || n > max || (int && !Number.isInteger(n))) {
+    die(`--${key} needs ${int ? "a whole number" : "a number"} ${max === Infinity ? `of ${min} or more` : `from ${min} to ${max}`}, got ${o[key] === true ? "nothing" : JSON.stringify(o[key])}`);
+  }
+  return n;
 }
 const print = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -174,6 +216,23 @@ function listenerOf(session, selfListening) {
   return { listening: Date.now() - last.t <= LISTENER_FRESH_MS, via: last.via, at: new Date(last.t).toISOString(), session };
 }
 
+// ---- attachments (screenshots the user stages on a question) ----
+// The type is decided by the file's first bytes, never by what the client claims, and the name
+// is minted here, so nothing the browser sends chooses a path or a content type. SVG is left
+// out on purpose: it can carry script.
+const MAX_ATTACHMENT = 5 * 1024 * 1024;
+const ATTACHMENT_NAME = /^[a-z0-9]+-[a-f0-9]{8}\.(png|jpg|webp|gif)$/;
+const ATTACHMENT_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
+const isAttachmentName = (v) => typeof v === "string" && ATTACHMENT_NAME.test(v);
+function imageExt(buf) {
+  const starts = (...bytes) => bytes.every((b, i) => buf[i] === b);
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "png";
+  if (starts(0xff, 0xd8, 0xff)) return "jpg";
+  if (buf.subarray(0, 4).toString("latin1") === "RIFF" && buf.subarray(8, 12).toString("latin1") === "WEBP") return "webp";
+  if (/^GIF8[79]a$/.test(buf.subarray(0, 6).toString("latin1"))) return "gif";
+  return null;
+}
+
 // ---- serve ----
 // A printed URL is a promise the server keeps: the LAN URL is printed only
 // when the server actually listens beyond loopback (--lan or an --host that
@@ -261,6 +320,7 @@ function cmdServe(o) {
   // Flags are checked here, before detaching, so a bad combination fails in the foreground. The
   // detached child gets every other flag (--lan, --host, --open ...) and does the opening itself,
   // once it listens.
+  numFlag(o, "port", 0, { max: 65535, int: true });
   if (o.detach) return serveDetached(session);
   const anyInterface = host === "0.0.0.0" || host === "::";
   // LAN exposure needs a per-serve secret: 128 bits minted fresh on every serve.
@@ -289,25 +349,27 @@ function cmdServe(o) {
   // or hostile client from growing this process without bound. Rejects with TOO_LARGE.
   const MAX_BODY = 1024 * 1024;
   const TOO_LARGE = Symbol("too large");
-  const readBody = (req) => new Promise((resolve, reject) => {
-    if (Number(req.headers["content-length"]) > MAX_BODY) return reject(TOO_LARGE);
+  const readBytes = (req, max) => new Promise((resolve, reject) => {
+    if (Number(req.headers["content-length"]) > max) return reject(TOO_LARGE);
     const chunks = []; let n = 0;
     req.on("data", (c) => {
       n += c.length;
-      if (n > MAX_BODY) { req.removeAllListeners("data"); reject(TOO_LARGE); return; }
+      if (n > max) { req.removeAllListeners("data"); reject(TOO_LARGE); return; }
       chunks.push(c);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
+  const readBody = async (req) => (await readBytes(req, MAX_BODY)).toString("utf8");
   // Closing the socket while the client is still writing makes the kernel reset the connection
   // and the client never sees the 413. So the rest is read and dropped (never kept), and a
   // client still sending 2 s later is cut off.
-  const tooLarge = (req, res) => {
+  const tooLarge = (req, res, limit = "1 MB") => {
     req.resume();
     setTimeout(() => { if (!req.complete) req.socket.destroy(); }, 2000).unref();
-    json(res, 413, { error: "request body too large (limit 1 MB)" });
+    json(res, 413, { error: `request body too large (limit ${limit})` });
   };
+  const attachments = path.join(session, "attachments");
   // DNS rebinding: a web page whose hostname the attacker re-points at 127.0.0.1 becomes
   // "same-origin" with this server in the browser's eyes and could read /state, /events and
   // /visual. Its requests still carry the attacker's hostname in Host, so answer only requests
@@ -341,7 +403,7 @@ function cmdServe(o) {
       if (!tokenOk(u.searchParams.get("t"))) return json(res, 403, { error: "missing or invalid LAN token" });
     }
     if (req.method === "GET" && pathname === "/") {
-      const html = fs.readFileSync(page, "utf8").replace("__GRILL_THEME__", readTheme());
+      const html = fs.readFileSync(page, "utf8").replace("__GRILL_THEME__", readUi().theme).replace("__GRILL_PAPER__", readUi().paper);
       return send(res, 200, html, "text/html; charset=utf-8");
     }
     if (req.method === "GET" && pathname === "/state") {
@@ -366,25 +428,59 @@ function cmdServe(o) {
       let parsed;
       try { parsed = JSON.parse(await readBody(req)); } catch (e) { return e === TOO_LARGE ? tooLarge(req, res) : json(res, 400, { error: "body must be JSON" }); }
       if (!parsed || !Array.isArray(parsed.actions) || parsed.actions.length === 0) return json(res, 400, { error: "actions must be a non-empty array" });
+      // An image action names a file /attach stored. The server, not the page, says where it
+      // is: the agent opens `path`, so it must be a file this session really holds.
+      for (const a of parsed.actions) {
+        if (!isObj(a) || a.type !== "image") continue;
+        if (!isAttachmentName(a.name) || !fs.existsSync(path.join(attachments, a.name))) return json(res, 400, { error: "image action names no attachment of this session" });
+        a.path = path.join(attachments, a.name);
+      }
       const line = JSON.stringify({ type: "send", seq: ++seq, at: new Date().toISOString(), session, actions: parsed.actions });
       fs.appendFileSync(events, line + "\n");
       process.stdout.write(line + "\n"); // this is what wakes the agent
       return json(res, 200, { ok: true, seq });
+    }
+    if (req.method === "POST" && pathname === "/attach") {
+      if (!originOk(req, u)) return json(res, 403, { error: "cross-origin request rejected" });
+      let buf;
+      try { buf = await readBytes(req, MAX_ATTACHMENT); } catch (e) { return e === TOO_LARGE ? tooLarge(req, res, "5 MB per image") : json(res, 400, { error: "could not read the image" }); }
+      const ext = imageExt(buf);
+      if (!ext) return json(res, 415, { error: "attachments must be PNG, JPEG, WebP or GIF images" });
+      const name = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
+      fs.mkdirSync(attachments, { recursive: true });
+      fs.writeFileSync(path.join(attachments, name), buf);
+      return json(res, 200, { ok: true, name, bytes: buf.length });
+    }
+    if (req.method === "GET" && pathname.startsWith("/attachment/")) {
+      const name = pathname.slice("/attachment/".length);
+      const file = path.join(attachments, name);
+      if (!isAttachmentName(name) || !fs.existsSync(file)) return json(res, 404, { error: "no such attachment" });
+      // nosniff plus a sandbox: the bytes were checked as an image on the way in, and this keeps a
+      // browser from ever treating them as anything else on this server's origin.
+      return send(res, 200, fs.readFileSync(file), ATTACHMENT_TYPES[name.split(".").pop()], { "x-content-type-options": "nosniff", "content-security-policy": "sandbox" });
     }
     if (req.method === "POST" && pathname === "/theme") {
       if (!originOk(req, u)) return json(res, 403, { error: "cross-origin request rejected" });
       let t;
       try { t = JSON.parse(await readBody(req)).theme; } catch (e) { if (e === TOO_LARGE) return tooLarge(req, res); }
       if (!THEMES.includes(t)) return json(res, 400, { error: "theme must be system, light or dark" });
-      writeJson(uiFile, { theme: t });
+      writeJson(uiFile, { ...readUi(), theme: t });
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/paper") {
+      if (!originOk(req, u)) return json(res, 403, { error: "cross-origin request rejected" });
+      let p;
+      try { p = JSON.parse(await readBody(req)).paper; } catch (e) { if (e === TOO_LARGE) return tooLarge(req, res); }
+      if (!PAPERS.includes(p)) return json(res, 400, { error: `paper must be one of ${PAPERS.join(", ")}` });
+      writeJson(uiFile, { ...readUi(), paper: p });
       return json(res, 200, { ok: true });
     }
     json(res, 404, { error: "not found" });
   });
   // Port choice: an explicit --port wins; otherwise retry last time's port (so an open tab
   // just resumes polling after a restart) and fall back to ephemeral if it is taken.
-  const explicit = o.port !== undefined && o.port !== true;
-  let attempt = explicit ? Number(o.port) : rememberedPort(serverFile);
+  const explicit = o.port !== undefined;
+  let attempt = explicit ? numFlag(o, "port", 0, { max: 65535, int: true }) : rememberedPort(serverFile);
   srv.on("error", (e) => {
     if (!srv.listening && !explicit && attempt !== 0 && e.code === "EADDRINUSE") { attempt = 0; srv.listen(0, host); return; }
     die(`server error: ${e.message}`, 1);
@@ -474,8 +570,8 @@ function cmdWait(o) {
   // No --after: everything already on disk counts as seen, snapshotted here at startup. A send
   // that lands while this process is still booting is therefore waited past rather than
   // returned, which is why wait mode passes --after <agent.handled> explicitly.
-  const after = o.after !== undefined && o.after !== true ? Number(o.after) : lastSeq(events);
-  const deadline = Date.now() + Number(o.timeout !== undefined && o.timeout !== true ? o.timeout : 480) * 1000;
+  const after = o.after !== undefined ? numFlag(o, "after", 0, { int: true }) : lastSeq(events);
+  const deadline = Date.now() + numFlag(o, "timeout", 480) * 1000;
   // The heartbeat tells the page an agent is listening (see listenerOf). A failed write only
   // costs one beat, so it never stops the wait.
   const listenerFile = path.join(session, "listener.json");
@@ -503,7 +599,7 @@ function alive(pid) { try { process.kill(pid, 0); return true; } catch { return 
 function cmdUrl(o) {
   const session = mustSession(o);
   const serverFile = path.join(session, "server.json");
-  const deadline = Date.now() + Number(o.timeout !== undefined && o.timeout !== true ? o.timeout : 5) * 1000;
+  const deadline = Date.now() + numFlag(o, "timeout", 5) * 1000;
   const tick = () => {
     try {
       const info = JSON.parse(fs.readFileSync(serverFile, "utf8"));
@@ -517,6 +613,23 @@ function cmdUrl(o) {
     setTimeout(tick, 100);
   };
   tick();
+}
+
+// ---- stop ----
+// Ends the session's server, however it was started. The pid in server.json is trusted only
+// after the server at its url has answered for this session (see runningServer): a stale file
+// whose pid now belongs to another process is never signalled.
+async function cmdStop(o) {
+  const session = mustSession(o);
+  const timeout = numFlag(o, "timeout", 5) * 1000;
+  const info = await runningServer(session);
+  if (!info) return print({ ok: true, stopped: false, session });
+  try { process.kill(info.pid); } catch { /* gone between the probe and the signal */ }
+  for (const deadline = Date.now() + timeout; alive(info.pid);) {
+    if (Date.now() >= deadline) die(`the server (pid ${info.pid}) is still running after ${timeout / 1000}s`, 1);
+    await sleep(50);
+  }
+  print({ ok: true, stopped: true, pid: info.pid, session });
 }
 
 // ---- patch (the agent's only way to write state.json) ----
@@ -661,8 +774,11 @@ function validateState(s) {
   const texts = (o, keys, where) => { for (const k of keys) check(o, k, str, `${where}.${k} must be a string`); };
   const messages = (list, where) => {
     need(Array.isArray(list), `${where} must be an array`);
-    list.forEach((m, i) => need(isObj(m) && (m.who === "user" || m.who === "agent") && str(m.text) && (m.at === undefined || str(m.at)),
-      `${where}[${i}] must be {"who":"user"|"agent","text":"…","at":"ISO"}`));
+    list.forEach((m, i) => {
+      need(isObj(m) && (m.who === "user" || m.who === "agent") && str(m.text) && (m.at === undefined || str(m.at)),
+        `${where}[${i}] must be {"who":"user"|"agent","text":"…","at":"ISO"}`);
+      check(m, "images", (v) => Array.isArray(v) && v.every(isAttachmentName), `${where}[${i}].images must be an array of attachment names, copied from the image actions' "name"`);
+    });
   };
   for (const k of ["topic", "intent", "doc", "project", "created", "note"]) check(s, k, str, `${k} must be a string`);
   if ("finished" in s) {
@@ -800,9 +916,9 @@ function cmdPatch(o) {
 }
 
 const o = parseArgs(process.argv.slice(2));
-const cmds = { new: cmdNew, serve: cmdServe, sessions: cmdSessions, pending: cmdPending, wait: cmdWait, url: cmdUrl, patch: cmdPatch };
+const cmds = { new: cmdNew, serve: cmdServe, sessions: cmdSessions, pending: cmdPending, wait: cmdWait, url: cmdUrl, stop: cmdStop, patch: cmdPatch };
 // own keys only: `toString` and friends are inherited, not subcommands
 // serve --detach is async; an unexpected failure still owes the caller one line, not a stack trace.
-Promise.resolve((Object.hasOwn(cmds, o._[0] ?? "") ? cmds[o._[0]]
-  : () => die("usage: server.mjs new|serve|sessions|pending|wait|url|patch [--session DIR] ..."))(o))
+Promise.resolve((Object.hasOwn(cmds, o._[0] ?? "") ? (opts) => { checkFlags(o._[0], opts); return cmds[o._[0]](opts); }
+  : () => die("usage: server.mjs new|serve|sessions|pending|wait|url|stop|patch [--session DIR] ..."))(o))
   .catch((e) => die(oneLine(e && e.message ? e.message : e), 1));

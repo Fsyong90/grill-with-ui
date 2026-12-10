@@ -1,9 +1,9 @@
 ---
-name: grill-with-ui
-description: Run a grilling interview on a local browser page instead of the terminal. Every question is laid out with its recommendation, answerable in any order, with a per-question discussion thread and one "Send to Agent" button. Use when the user says "grill with ui", invokes /grill-with-ui with a topic, or says "/grill-with-ui resume".
+name: asksimi
+description: Run a grilling interview on a local browser page instead of the terminal. Every question is laid out with its recommendation, answerable in any order, with a per-question discussion thread and one "Send to Agent" button. Use when the user says "ask simi", invokes /asksimi with a topic, or says "/asksimi resume".
 ---
 
-# grill-with-ui
+# asksimi
 
 `$SKILL` below means this skill's base directory (the folder holding this file). Everything is
 plain Node with no install step: `node $SKILL/server.mjs <command>`.
@@ -89,7 +89,7 @@ node $SKILL/server.mjs patch --session <session> <<'GRILL_PATCH'
       { "who": "user", "text": "Why not keep staged answers in localStorage?", "at": "2026-09-18T21:39:58Z" },
       { "who": "agent", "text": "localStorage is per browser profile, so a second browser or a cleared profile loses them. The session folder survives both, at the cost of one more file." } ] },
     { "id": "q7", "round": 4, "deps": ["q2"], "title": "Who owns the retry budget?",
-      "body": "With the server-side queue settled in Q2, retries need an owner.",
+      "body": "With the server-side queue settled in Q2, retries need an owner.\n\n- A retry that nobody counts can loop forever.\n- The count must survive an app restart.",
       "level": "check", "levelReason": "high stakes, clear answer",
       "options": [ { "k": "A", "text": "Each queue row counts its own retries",
                      "ratings": { "ux": "good", "correct": "good", "risk": "mixed", "cost": "good" } },
@@ -101,7 +101,7 @@ node $SKILL/server.mjs patch --session <session> <<'GRILL_PATCH'
 GRILL_PATCH
 ```
 
-## Start (`/grill-with-ui <topic>`, `$grill-with-ui <topic>`, or "grill with ui: <topic>")
+## Start (`/asksimi <topic>`, `$asksimi <topic>`, or "ask simi: <topic>")
 
 1. From the project directory run
    `node $SKILL/server.mjs new --topic "<topic>" --intent "<why this grill exists, 1-2 sentences>" --doc "<doc path>"`.
@@ -135,7 +135,7 @@ GRILL_PATCH
    token included, since the second machine must open that full address), how many questions wait, and the doc path (say the user can change
    the path by typing in the terminal). Return to listening.
 
-## Resume (`/grill-with-ui resume`)
+## Resume (`/asksimi resume`)
 
 1. From the project directory run `node $SKILL/server.mjs sessions` (one JSON line per
    unfinished session, newest first; `--all` includes finished ones).
@@ -181,6 +181,20 @@ described there, then return to listening.
      `{who:"user", text, at}` (the send's `at`), then your reply `{who:"agent", text}`.
      Answer the question asked, with your reasoning; a thread message never answers the
      question itself.
+   - `image` → a screenshot the user attached to that question. Open the file at the
+     action's `path` with your file-reading tool and look at it before you reply; never
+     answer from the file name. Append `{who:"user", text:"(screenshot)", images:[name], at}`
+     (the action's `name`, the send's `at`) to the question's `thread`. When the same send
+     also carries a `thread` message for that question, the screenshot illustrates it: put
+     `images` on that user message instead and write one reply for both. Otherwise reply
+     `{who:"agent", text}` with what you see in it and what it changes for this question.
+     A screenshot never answers the question by itself; if it changes your recommendation,
+     set a new `rec` and `updated: true`. If the file cannot be read, say so in the reply.
+     An `image` action **without `q`** is a screenshot about the visual: look at it the same
+     way, append `{who:"user", text:"(screenshot)", images:[name], at}` to `visual.thread` (or
+     put `images` on the `visual-feedback` message of the same send), and handle it as
+     `visual-feedback`: reply there and request a redraw that takes what the screenshot shows
+     into account. Its `subagent` flag is the draw mode, as on `visual-feedback`.
    - `defer` → `status: "deferred"`. `reopen` → `status: "reopened"`, `answer: null`.
    - `explore` → set the question's `explore`: `{ rows: [{ option, pros: [...], cons: [...] }] }`,
      one row per option in order, two to four pros and two to four cons each, specific to this
@@ -237,8 +251,17 @@ decisions in order:
 - Every question has a `title`, a `body` that states what hangs on it, lettered `options`
   (two to four), and `rec` with the recommended option and a one-paragraph `why` that names
   the trade-off. A question with no sensible options has `options: []` and `rec.text`.
-- The page renders inline markdown only: bold, italics, `code`, and http(s) links. Block
-  markdown (lists, tables, headings, code blocks) shows as raw text, so write prose.
+- Write every `body` to be scanned, never as one dense paragraph. Open with one sentence that
+  states the decision, then leave a blank line and lay out what hangs on it: a short bullet
+  list for constraints or findings, a table when the options are compared on the same few
+  points, a fenced code block for a snippet. Keep it short; structure replaces prose, it does
+  not add to it.
+- The page renders block markdown in a question's `body` and in your thread replies:
+  paragraphs (split on a blank line), `- ` bullet lists, `1. ` numbered lists, fenced code
+  blocks, and pipe tables (a header row, a `|---|---|` rule, then rows). Everywhere else
+  (`title`, option `text`, `rec.why`, terms, explore rows) it renders inline markdown only:
+  bold, italics, `code`, and http(s) links. Headings and nested lists show as raw text. In a
+  JSON patch a line break is `\n`.
 - Every question has a `level`, how much of the user's attention it deserves, from
   **stakes** (how costly a wrong pick is: hard to reverse, far-reaching) and **closeness**
   (how near the call is between the options), plus a `levelReason` saying which drove it:
@@ -313,7 +336,7 @@ keeps answering and sending while the subagent draws.
    and you get a completion notice later), general-purpose type, prompt filled in from this
    template (use the absolute path of `$SKILL`):
 
-   > Draw the visual for a grill-with-ui design interview. Read `$SKILL/visual-brief.md`
+   > Draw the visual for a asksimi design interview. Read `$SKILL/visual-brief.md`
    > first and follow it exactly. Session folder: `<session>`. Project root: `<project>`.
    > Kind: **prototype** | **diagram**.
    > Context: **change to an existing app**, landing in `<route, page, or component>`;
@@ -478,7 +501,9 @@ Keep this loop active in the current agent turn:
 
 The user does not need to type "continue" in the terminal to deliver a browser Send.
 Only stop under the turn-boundary conditions above. On Finish, once the doc and any final
-visual are saved, stop the server using the verified `pid` in `<session>/server.json`.
+visual are saved, stop the server with `node $SKILL/server.mjs stop --session <session>`
+(it checks the server answers for this session before signalling it, and is a no-op when
+none is running).
 
 ## state.json
 
@@ -520,7 +545,7 @@ below. For the Your-call rule, see Interview method; when changing a rated quest
     "status": "open|answered|deferred|reopened", "durable": false, "updated": false,
     "answer": { "kind": "accept|option|text", "option": "A", "text": "…" },  // multi: { "kind": "accept|option", "options": ["A","C"] }
     "explore": { "at": "ISO", "rows": [{ "option": "A", "pros": ["…"], "cons": ["…"] }] },  // after an explore action
-    "thread": [{ "who": "user|agent", "text": "…", "at": "ISO" }]
+    "thread": [{ "who": "user|agent", "text": "…", "at": "ISO", "images": ["<name>.png"] }]  // images: names from image actions
   }]
 }
 ```
@@ -532,6 +557,8 @@ Send lines (`events.jsonl`, also printed by `serve`):
   { "q": "q15", "type": "answer", "kind": "accept|option|text", "option": "A", "text": "…" },
   { "q": "q16", "type": "answer", "kind": "accept|option", "options": ["A", "C"] },  // a multi question
   { "q": "q8",  "type": "thread", "text": "…" },
+  { "q": "q8",  "type": "image", "name": "<name>.png", "path": "/abs/session/folder/attachments/<name>.png" },  // a screenshot to open
+  { "type": "image", "name": "<name>.png", "path": "…/attachments/<name>.png", "subagent": true },  // no q: about the visual
   { "q": "q17", "type": "defer" }, { "q": "q3", "type": "reopen" }, { "q": "q9", "type": "explore" },
   { "type": "visualize", "subagent": true }, { "type": "visual-feedback", "text": "…", "subagent": true },
   { "type": "finish", "subagent": true } ] }   // subagent: the page's Use subagent checkbox; absent means true
