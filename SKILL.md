@@ -1,9 +1,9 @@
 ---
-name: grill-with-ui
-description: Run a grilling interview on a local browser page instead of the terminal. Every question is laid out with its recommendation, answerable in any order, with a per-question discussion thread and one "Send to Agent" button. Use when the user says "grill with ui", invokes /grill-with-ui with a topic, or says "/grill-with-ui resume".
+name: asksimi
+description: Run a grilling interview on a local browser page instead of the terminal. Every question is laid out with its recommendation, answerable in any order, with a per-question discussion thread and one "Send to Agent" button. Use when the user says "ask simi", invokes /asksimi with a topic, or says "/asksimi resume".
 ---
 
-# grill-with-ui
+# asksimi
 
 `$SKILL` below means this skill's base directory (the folder holding this file). Everything is
 plain Node with no install step: `node $SKILL/server.mjs <command>`.
@@ -101,7 +101,7 @@ node $SKILL/server.mjs patch --session <session> <<'GRILL_PATCH'
 GRILL_PATCH
 ```
 
-## Start (`/grill-with-ui <topic>`, `$grill-with-ui <topic>`, or "grill with ui: <topic>")
+## Start (`/asksimi <topic>`, `$asksimi <topic>`, or "ask simi: <topic>")
 
 1. From the project directory run
    `node $SKILL/server.mjs new --topic "<topic>" --intent "<why this grill exists, 1-2 sentences>" --doc "<doc path>"`.
@@ -135,7 +135,7 @@ GRILL_PATCH
    token included, since the second machine must open that full address), how many questions wait, and the doc path (say the user can change
    the path by typing in the terminal). Return to listening.
 
-## Resume (`/grill-with-ui resume`)
+## Resume (`/asksimi resume`)
 
 1. From the project directory run `node $SKILL/server.mjs sessions` (one JSON line per
    unfinished session, newest first; `--all` includes finished ones).
@@ -336,7 +336,7 @@ keeps answering and sending while the subagent draws.
    and you get a completion notice later), general-purpose type, prompt filled in from this
    template (use the absolute path of `$SKILL`):
 
-   > Draw the visual for a grill-with-ui design interview. Read `$SKILL/visual-brief.md`
+   > Draw the visual for a asksimi design interview. Read `$SKILL/visual-brief.md`
    > first and follow it exactly. Session folder: `<session>`. Project root: `<project>`.
    > Kind: **prototype** | **diagram**.
    > Context: **change to an existing app**, landing in `<route, page, or component>`;

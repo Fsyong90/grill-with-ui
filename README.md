@@ -1,4 +1,9 @@
-# grill-with-ui
+# asksimi
+
+"Ask simi?" is Singlish for "ask what?". This is a fork of
+[grill-with-ui](https://github.com/jasonku09/grill-with-ui) by Jason Ku, with readable
+questions, staged screenshots and a notebook look. The GitHub repository keeps the original
+name; the skill installs and runs as `asksimi`.
 
 A skill for coding agents that moves a "grilling" design interview out of the terminal and
 onto a local browser page. The agent asks its questions as cards, each with lettered options
@@ -32,29 +37,29 @@ Submissions made while the agent is not listening remain queued for resume.
 
 The skill is a plain [Agent Skills](https://agentskills.io) folder (`SKILL.md` plus one
 script and one page), so it installs the same way everywhere: put this folder where your
-agent looks for skills, under the name `grill-with-ui`. A symlink keeps `git pull` as the
+agent looks for skills, under the name `asksimi`. A symlink keeps `git pull` as the
 update path; copying the folder works too. Node 20 or newer is the only requirement.
 
 ```sh
-git clone https://github.com/jasonku09/grill-with-ui ~/Projects/grill-with-ui
-ln -s ~/Projects/grill-with-ui ~/.claude/skills/grill-with-ui   # Claude Code (Cursor reads it too)
-ln -s ~/Projects/grill-with-ui ~/.agents/skills/grill-with-ui   # Codex, Gemini CLI, Cursor, Copilot
+git clone https://github.com/Fsyong90/asksimi ~/Projects/asksimi
+ln -s ~/Projects/asksimi ~/.claude/skills/asksimi   # Claude Code (Cursor reads it too)
+ln -s ~/Projects/asksimi ~/.agents/skills/asksimi   # Codex, Gemini CLI, Cursor, Copilot
 ```
 
 Where each agent looks, and how to start a grill once it is there:
 
 | Agent | User-level folder | Project-level folder | Start a grill |
 |---|---|---|---|
-| Claude Code | `~/.claude/skills/` | `.claude/skills/` | `/grill-with-ui <topic>` |
-| Codex (CLI, IDE) | `~/.agents/skills/` | `.agents/skills/` | `$grill-with-ui <topic>` |
-| Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` | `.gemini/skills/` or `.agents/skills/` | say "grill with ui: <topic>"; accept the activation prompt |
-| Cursor | `~/.cursor/skills/` or `~/.agents/skills/` (also `~/.claude/skills/`) | `.cursor/skills/` or `.agents/skills/` | `/grill-with-ui <topic>` in Agent chat |
-| GitHub Copilot (CLI, VS Code, JetBrains) | `~/.copilot/skills/` or `~/.agents/skills/` | `.github/skills/`, `.claude/skills/`, or `.agents/skills/` | say "grill with ui: <topic>" |
-| Any other agent that reads `SKILL.md` | its skills folder | | say "grill with ui: <topic>" |
+| Claude Code | `~/.claude/skills/` | `.claude/skills/` | `/asksimi <topic>` |
+| Codex (CLI, IDE) | `~/.agents/skills/` | `.agents/skills/` | `$asksimi <topic>` |
+| Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` | `.gemini/skills/` or `.agents/skills/` | say "ask simi: <topic>"; accept the activation prompt |
+| Cursor | `~/.cursor/skills/` or `~/.agents/skills/` (also `~/.claude/skills/`) | `.cursor/skills/` or `.agents/skills/` | `/asksimi <topic>` in Agent chat |
+| GitHub Copilot (CLI, VS Code, JetBrains) | `~/.copilot/skills/` or `~/.agents/skills/` | `.github/skills/`, `.claude/skills/`, or `.agents/skills/` | say "ask simi: <topic>" |
+| Any other agent that reads `SKILL.md` | its skills folder | | say "ask simi: <topic>" |
 
 Paths are from each product's documentation as of September 2026; `/skills` (Codex,
 Gemini CLI) or the agent's skill picker will show whether the install landed. The skill's
-description names the phrase "grill with ui", so plain language works on every agent.
+description names the phrase "ask simi", so plain language works on every agent.
 
 What the agent needs at run time:
 
@@ -70,7 +75,7 @@ What the agent needs at run time:
 In any project:
 
 ```
-/grill-with-ui <topic you want grilled>
+/asksimi <topic you want grilled>
 ```
 
 The agent opens the page in your browser and prints its URL too, in case no browser
@@ -135,7 +140,7 @@ as Send; the agent writes the design doc to the path shown in the header (defaul
 To pick up an unfinished grill, in the same project:
 
 ```
-/grill-with-ui resume
+/asksimi resume
 ```
 
 If the agent crashed or was closed, sends you made in the meantime are replayed on resume,
@@ -153,7 +158,7 @@ guarantee that an agent is listening.
 Session state lives outside your repo, so there is nothing to gitignore:
 
 ```
-~/.grill-with-ui/
+~/.asksimi/
   ui.json        global UI prefs shared by every grill (theme)
   sessions/<project-key>/<YYYYMMDD-HHMMSS>/
     state.json     written only by the agent, through `patch` (questions, recommendations, threads, status)
@@ -247,7 +252,7 @@ that request blocked, system fonts take over and nothing else changes.
 
 ![The notebook look: a question with a table, a staged answer and a staged screenshot](docs/notebook-look.png)
 
-`GRILL_HOME` overrides `~/.grill-with-ui`.
+`GRILL_HOME` overrides `~/.asksimi`.
 
 ## Tests
 
