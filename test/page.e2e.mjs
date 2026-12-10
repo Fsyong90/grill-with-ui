@@ -134,7 +134,16 @@ try {
   // The light theme wears the notebook look, the dark theme the classic one; under "system" the look follows the OS.
   const lookIs = (v) => page.waitForFunction((v) => document.documentElement.dataset.look === v, v);
   check("look: a light page starts in the notebook look", (await page.locator("html").getAttribute("data-look")) === "notebook");
+  // paper: the notebook's background colour. Its button cycles the colours, the page repaints at once, and the server keeps the choice.
+  const bgOf = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const paperClick = async () => { const r = page.waitForResponse((x) => x.url().endsWith("/paper") && x.request().method() === "POST"); await page.locator("#paper-toggle").click(); return (await r).status(); };
+  check("paper: starts cream; a click turns the page blue and saves it", (await bgOf()) === "rgb(251, 250, 245)" && (await paperClick()) === 200 && (await bgOf()) === "rgb(233, 241, 252)" && (await (await fetch(url)).text()).includes('data-paper="blue"'));
+  const faint = await contrast("light", [".item .id", "color"], ["body", "backgroundColor"]);
+  check("paper: the faintest text stays readable on a tinted paper", faint >= 4.5, `${faint.toFixed(2)}:1, need 4.5:1`);
+  for (let i = 0; i < 4; i++) await paperClick();
+  check("paper: five clicks come back to cream", (await bgOf()) === "rgb(251, 250, 245)");
   await page.emulateMedia({ colorScheme: "dark" }); await lookIs("classic");
+  check("paper: the button is hidden in the dark (classic) look", await page.locator("#paper-toggle").isHidden());
   check("theme: system follows a dark OS", (await mode()) === "system" && await isDark());
   await page.emulateMedia({ colorScheme: "light" }); await lookIs("notebook");
   check("theme: system follows a light OS", !(await isDark()));
@@ -144,7 +153,7 @@ try {
   check("theme: second click forces dark over a light OS", (await cycle()) === 200 && (await mode()) === "dark" && await isDark());
   await page.reload();
   await page.locator(".item").first().waitFor();
-  check("theme: the choice survives a reload, set before the script runs", (await mode()) === "dark" && await isDark() && (await (await fetch(url)).text()).includes('<html lang="en" data-theme="dark">'));
+  check("theme: the choice survives a reload, set before the script runs", (await mode()) === "dark" && await isDark() && (await (await fetch(url)).text()).includes('<html lang="en" data-theme="dark" '));
   await capture("theme-dark.png");
   check("theme: third click returns to system", (await cycle()) === 200 && (await mode()) === "system" && !(await isDark()));
   await page.locator(".item", { hasText: "Q1" }).click();

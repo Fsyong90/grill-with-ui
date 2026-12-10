@@ -237,7 +237,9 @@ serves only those names, with `nosniff` and a sandbox policy.
 
 The light theme wears a notebook look: dotted paper, ink outlines, hard shadows, a handwritten
 face for headings, and four pastel markers with one job each (yellow: act, blue: recommended,
-green: answered, peach: staged or needs care). The dark theme keeps the classic look. The
+green: answered, peach: staged or needs care). The dark theme keeps the classic look. The round
+button beside the theme toggle changes the paper colour (cream, blue, yellow, green, white);
+like the theme, the choice is kept in `ui.json` for every grill. The
 notebook asks Google Fonts for Kalam and IBM Plex without blocking the page; offline, or with
 that request blocked, system fonts take over and nothing else changes.
 

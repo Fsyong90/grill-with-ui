@@ -41,8 +41,12 @@ const HOME = process.env.GRILL_HOME || path.join(os.homedir(), ".grill-with-ui")
 // ui.json is global, not per session: the theme must survive a new grill on a new port.
 const THEMES = ["system", "light", "dark"];
 const uiFile = path.join(HOME, "ui.json");
-const readTheme = () => {
-  try { const t = JSON.parse(fs.readFileSync(uiFile, "utf8")).theme; return THEMES.includes(t) ? t : "system"; } catch { return "system"; }
+// The paper colour of the notebook look (the light theme) is the same kind of choice, kept beside it.
+const PAPERS = ["cream", "blue", "yellow", "green", "white"];
+const readUi = () => {
+  let ui = {};
+  try { const v = JSON.parse(fs.readFileSync(uiFile, "utf8")); if (v && typeof v === "object") ui = v; } catch { /* no prefs yet */ }
+  return { theme: THEMES.includes(ui.theme) ? ui.theme : "system", paper: PAPERS.includes(ui.paper) ? ui.paper : "cream" };
 };
 
 function parseArgs(argv) {
@@ -363,7 +367,7 @@ function cmdServe(o) {
       if (!tokenOk(u.searchParams.get("t"))) return json(res, 403, { error: "missing or invalid LAN token" });
     }
     if (req.method === "GET" && pathname === "/") {
-      const html = fs.readFileSync(page, "utf8").replace("__GRILL_THEME__", readTheme());
+      const html = fs.readFileSync(page, "utf8").replace("__GRILL_THEME__", readUi().theme).replace("__GRILL_PAPER__", readUi().paper);
       return send(res, 200, html, "text/html; charset=utf-8");
     }
     if (req.method === "GET" && pathname === "/state") {
@@ -424,7 +428,15 @@ function cmdServe(o) {
       let t;
       try { t = JSON.parse(await readBody(req)).theme; } catch (e) { if (e === TOO_LARGE) return tooLarge(req, res); }
       if (!THEMES.includes(t)) return json(res, 400, { error: "theme must be system, light or dark" });
-      writeJson(uiFile, { theme: t });
+      writeJson(uiFile, { ...readUi(), theme: t });
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/paper") {
+      if (!originOk(req, u)) return json(res, 403, { error: "cross-origin request rejected" });
+      let p;
+      try { p = JSON.parse(await readBody(req)).paper; } catch (e) { if (e === TOO_LARGE) return tooLarge(req, res); }
+      if (!PAPERS.includes(p)) return json(res, 400, { error: `paper must be one of ${PAPERS.join(", ")}` });
+      writeJson(uiFile, { ...readUi(), paper: p });
       return json(res, 200, { ok: true });
     }
     json(res, 404, { error: "not found" });

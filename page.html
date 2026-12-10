@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="__GRILL_THEME__">
+<html lang="en" data-theme="__GRILL_THEME__" data-paper="__GRILL_PAPER__">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -75,6 +75,10 @@
   @keyframes slide { from { left: -30%; } to { left: 100%; } }
   #levels-toggle, #terms-toggle, #visualize { font-size: 12px; padding: 4px 10px; }
   #theme-toggle { display: inline-flex; align-items: center; padding: 4px 8px; }
+  /* The paper colour belongs to the notebook look, so its button shows only there. */
+  #paper-toggle { display: none; align-items: center; padding: 4px 8px; }
+  #paper-toggle .swatch { display: block; width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--bg); }
+  :root[data-look="notebook"] #paper-toggle { display: inline-flex; }
   #theme-toggle svg { display: none; width: 15px; height: 15px; }
   #theme-toggle[data-mode="system"] .i-system, #theme-toggle[data-mode="light"] .i-light, #theme-toggle[data-mode="dark"] .i-dark { display: block; }
   #visualize .spin { width: 9px; height: 9px; margin-right: 4px; }
@@ -308,7 +312,7 @@
      :root[data-look="notebook"], which the page sets whenever the effective theme is light, so
      the dark theme and every layout rule above stay as they were. */
   :root[data-look="notebook"] {
-    --nb-paper: #fbfaf5; --nb-surface: #ffffff; --nb-surface-2: #f3f1e9; --nb-line: #cfcab9;
+    --nb-paper: #fbfaf5; --nb-dot: #dcd7c8; --nb-surface: #ffffff; --nb-surface-2: #f3f1e9; --nb-line: #cfcab9;
     --nb-blue: #c8defb; --nb-blue-ink: #1b4d8c; --nb-yellow: #ffe68c; --nb-yellow-ink: #6b5000;
     --nb-peach: #ffcdb0; --nb-peach-ink: #8f3209; --nb-green: #c3eac7; --nb-green-ink: #1c6832;
     --nb-stroke: 2.5px;
@@ -332,7 +336,13 @@
     --sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-    body { background-image: radial-gradient(circle at 2px 2px, #dcd7c8 1.1px, transparent 1.3px); background-size: 24px 24px; }
+    /* Paper colours (the header's paper button cycles them; the server remembers the choice).
+       Each is a pale tint, so every ink and marker colour keeps its contrast on it. */
+    &[data-paper="blue"] { --nb-paper: #e9f1fc; --nb-dot: #c3d3ea; }
+    &[data-paper="yellow"] { --nb-paper: #fff8dc; --nb-dot: #e6d9a3; }
+    &[data-paper="green"] { --nb-paper: #e9f6ea; --nb-dot: #c2dcc5; }
+    &[data-paper="white"] { --nb-paper: #ffffff; --nb-dot: #e2e0d8; }
+    body { background-image: radial-gradient(circle at 2px 2px, var(--nb-dot) 1.1px, transparent 1.3px); background-size: 24px 24px; }
     ::selection { background: var(--nb-yellow); }
     :focus-visible { outline: 3px dashed var(--nb-blue-ink); outline-offset: 2px; }
     code, .md pre code { font-family: var(--mono); }
@@ -445,6 +455,7 @@
   <button id="visualize" type="button" hidden>Visualize</button>
   <span id="subagent-opt" hidden><input type="checkbox" id="use-subagent" checked><label for="use-subagent">Use subagent</label><span id="subagent-info" class="info" tabindex="0" role="img" aria-label="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster." data-tip="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster.">i</span></span>
   <span class="status"><span class="dot" id="agent-dot"></span><span id="agent-status">connecting…</span></span>
+  <button id="paper-toggle" type="button" title="Paper colour"><span class="swatch"></span></button>
   <button id="theme-toggle" type="button" data-mode="system">
     <svg class="i-system" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.7a6.3 6.3 0 0 1 0 12.6z" fill="currentColor"/></svg>
     <svg class="i-light" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1v1.8M8 13.2V15M1 8h1.8M13.2 8H15M3 3l1.3 1.3M11.7 11.7L13 13M13 3l-1.3 1.3M4.3 11.7L3 13"/></g></svg>
@@ -1095,6 +1106,20 @@ $("theme-toggle").onclick = () => {
   fetch(withToken("/theme"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ theme }) }).catch(() => {});
 };
 applyTheme();
+// ---- paper: the notebook look's background colour, cycled by its button and kept by the server ----
+const PAPERS = ["cream", "blue", "yellow", "green", "white"];
+let paper = PAPERS.includes(document.documentElement.dataset.paper) ? document.documentElement.dataset.paper : "cream";
+const applyPaper = () => {
+  document.documentElement.dataset.paper = paper;
+  const b = $("paper-toggle");
+  b.title = b.ariaLabel = `Paper: ${paper} — click to change`;
+};
+$("paper-toggle").onclick = () => {
+  paper = PAPERS[(PAPERS.indexOf(paper) + 1) % PAPERS.length];
+  applyPaper();
+  fetch(withToken("/paper"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ paper }) }).catch(() => {});
+};
+applyPaper();
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#terms") && !e.target.closest("#terms-toggle")) $("terms").classList.remove("show");
   if (!e.target.closest("#levels") && !e.target.closest("#levels-toggle")) $("levels").classList.remove("show");

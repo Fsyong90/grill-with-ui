@@ -1327,3 +1327,20 @@ test("patch: a thread message may carry images, and only as attachment names", (
     assert.match(r.stderr, /images must be an array of attachment names/);
   }
 });
+
+test("paper: POST /paper persists the notebook's paper colour beside the theme; neither write drops the other", async (t) => {
+  const a = await startServe(newSession(tmp("grill-p1-")).session); t.after(a.stop);
+  const b = await startServe(newSession(tmp("grill-p2-")).session); t.after(b.stop);
+  const attr = async (url, name) => (await (await fetch(url)).text()).match(new RegExp(`<html[^>]*data-${name}="([^"]+)"`))[1];
+  const set = (url, what, body, origin) => fetch(url + what, { method: "POST", headers: { "content-type": "application/json", ...(origin ? { origin } : {}) }, body: JSON.stringify(body) });
+  assert.equal(await attr(a.ready.url, "paper"), "cream", "defaults to cream");
+  assert.equal((await set(a.ready.url, "theme", { theme: "light" })).status, 200);
+  assert.equal((await set(a.ready.url, "paper", { paper: "blue" })).status, 200);
+  assert.equal(await attr(b.ready.url, "paper"), "blue", "a grill on another port sees it");
+  assert.equal(await attr(b.ready.url, "theme"), "light", "setting the paper kept the theme");
+  assert.equal((await set(a.ready.url, "theme", { theme: "dark" })).status, 200);
+  assert.equal(await attr(a.ready.url, "paper"), "blue", "setting the theme kept the paper");
+  assert.equal((await set(a.ready.url, "paper", { paper: "magenta" })).status, 400);
+  assert.equal((await set(a.ready.url, "paper", { paper: "green" }, "https://evil.example")).status, 403);
+  assert.equal(await attr(a.ready.url, "paper"), "blue", "rejected writes changed nothing");
+});
