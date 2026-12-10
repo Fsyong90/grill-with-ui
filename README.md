@@ -85,7 +85,8 @@ is sent only once staged (**Stage text**, or ⌘↩ in its box): until then it s
 does not count toward Send, and the footer names the question in a warning. If sending fails, carried notes remain
 staged and removable. To show the agent what you mean, paste or drop a screenshot on a
 question, or press **Attach screenshot** in its discussion panel: it stages like a note (PNG,
-JPEG, WebP or GIF, up to 5 MB) and the agent opens the image when you send. **Explore deeper** next to a question's title goes to
+JPEG, WebP or GIF, up to 5 MB) and the agent opens the image when you send. The same works
+in the Visualize view, where the screenshot goes with your feedback on the visual. **Explore deeper** next to a question's title goes to
 the agent the moment you click it, and the pros and cons table for that question's options
 appears in the discussion panel when the agent is done. The agent answers
 threads, writes the tables, records your answers, and adds the next round of questions to

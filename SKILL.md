@@ -190,6 +190,11 @@ described there, then return to listening.
      `{who:"agent", text}` with what you see in it and what it changes for this question.
      A screenshot never answers the question by itself; if it changes your recommendation,
      set a new `rec` and `updated: true`. If the file cannot be read, say so in the reply.
+     An `image` action **without `q`** is a screenshot about the visual: look at it the same
+     way, append `{who:"user", text:"(screenshot)", images:[name], at}` to `visual.thread` (or
+     put `images` on the `visual-feedback` message of the same send), and handle it as
+     `visual-feedback`: reply there and request a redraw that takes what the screenshot shows
+     into account. Its `subagent` flag is the draw mode, as on `visual-feedback`.
    - `defer` → `status: "deferred"`. `reopen` → `status: "reopened"`, `answer: null`.
    - `explore` → set the question's `explore`: `{ rows: [{ option, pros: [...], cons: [...] }] }`,
      one row per option in order, two to four pros and two to four cons each, specific to this
@@ -553,6 +558,7 @@ Send lines (`events.jsonl`, also printed by `serve`):
   { "q": "q16", "type": "answer", "kind": "accept|option", "options": ["A", "C"] },  // a multi question
   { "q": "q8",  "type": "thread", "text": "…" },
   { "q": "q8",  "type": "image", "name": "<name>.png", "path": "/abs/session/folder/attachments/<name>.png" },  // a screenshot to open
+  { "type": "image", "name": "<name>.png", "path": "…/attachments/<name>.png", "subagent": true },  // no q: about the visual
   { "q": "q17", "type": "defer" }, { "q": "q3", "type": "reopen" }, { "q": "q9", "type": "explore" },
   { "type": "visualize", "subagent": true }, { "type": "visual-feedback", "text": "…", "subagent": true },
   { "type": "finish", "subagent": true } ] }   // subagent: the page's Use subagent checkbox; absent means true
