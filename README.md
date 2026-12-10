@@ -40,8 +40,18 @@ script and one page), so it installs the same way everywhere: put this folder wh
 agent looks for skills, under the name `asksimi`. A symlink keeps `git pull` as the
 update path; copying the folder works too. Node 20 or newer is the only requirement.
 
+On Windows with Claude Code, one PowerShell line installs it, and running it again updates it
+(it clones to `%USERPROFILE%\projects\asksimi`, links that into `.claude\skills` with a
+junction, and checks Node):
+
+```powershell
+irm https://raw.githubusercontent.com/Fsyong90/grill-with-ui/main/install.ps1 | iex
+```
+
+Everywhere else, or by hand:
+
 ```sh
-git clone https://github.com/Fsyong90/asksimi ~/Projects/asksimi
+git clone https://github.com/Fsyong90/grill-with-ui ~/Projects/asksimi
 ln -s ~/Projects/asksimi ~/.claude/skills/asksimi   # Claude Code (Cursor reads it too)
 ln -s ~/Projects/asksimi ~/.agents/skills/asksimi   # Codex, Gemini CLI, Cursor, Copilot
 ```
@@ -192,6 +202,7 @@ node server.mjs wait     --session DIR [--after N] [--timeout S]  block until th
 node server.mjs url      --session DIR [--timeout S] [--all]   print the running server's url (--all adds the LAN URL)
 node server.mjs stop     --session DIR [--timeout S]           stop the session's running server
 node server.mjs patch    --session DIR [--file P]              apply a JSON patch (stdin or P) to state.json
+node server.mjs config   [--notes DIR]                         print the settings, or set the notes folder
 ```
 
 Loopback is the default. Pass `--lan` when you answer from a second machine on the
@@ -240,6 +251,14 @@ POST bodies over 1 MB on `/send` and `/theme` are refused with 413.
 `/attach` takes one image up to 5 MB (PNG, JPEG, WebP or GIF, decided by the file's first bytes,
 never the client's header), stores it under a name the server mints, and `/attachment/<name>`
 serves only those names, with `nosniff` and a sandbox policy.
+
+### Notes folder
+
+`node server.mjs config --notes "<folder>"` names a folder, an Obsidian vault folder for
+example, that receives a copy of every design doc when its session finishes (or tell the agent
+"also save my design docs to <folder>"). The doc in the project stays the record; the copy
+is never overwritten by later patches. `--notes ""` turns it off. The setting lives in
+`~/.asksimi/config.json`.
 
 ### Look
 

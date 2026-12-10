@@ -27,6 +27,9 @@
 // The page can attach screenshots to a question: POST /attach stores one image in the session's
 // attachments/ folder, and an "image" action in a Send carries its absolute path to the agent.
 //
+//   config   [--notes DIR]                          print the settings, or set the notes folder: a finished design
+//                                                   doc is also copied there (an Obsidian vault folder, say); "" clears it
+//
 // Every flag also takes the --key=value form. A flag a command does not know, or a number that
 // is not one, is an error with one line on stderr (exit 2).
 //
@@ -46,6 +49,12 @@ const HOME = process.env.GRILL_HOME || path.join(os.homedir(), ".asksimi");
 // ui.json is global, not per session: the theme must survive a new grill on a new port.
 const THEMES = ["system", "light", "dark"];
 const uiFile = path.join(HOME, "ui.json");
+// config.json holds settings the agent or the user set with `config`: today only "notes", a
+// folder (an Obsidian vault folder, say) that receives a copy of every finished design doc.
+const configFile = path.join(HOME, "config.json");
+const readConfig = () => {
+  try { const v = JSON.parse(fs.readFileSync(configFile, "utf8")); return v && typeof v === "object" && typeof v.notes === "string" ? { notes: v.notes } : { notes: "" }; } catch { return { notes: "" }; }
+};
 // The paper colour of the notebook look (the light theme) is the same kind of choice, kept beside it.
 const PAPERS = ["cream", "blue", "yellow", "green", "white"];
 const readUi = () => {
@@ -77,6 +86,7 @@ const FLAGS = {
   url: ["session", "timeout", "all"],
   stop: ["session", "timeout"],
   patch: ["session", "file"],
+  config: ["notes"],
 };
 function checkFlags(cmd, o) {
   for (const k of Object.keys(o)) {
@@ -639,6 +649,40 @@ async function cmdStop(o) {
   print({ ok: true, stopped: true, pid: info.pid, session });
 }
 
+// ---- config ----
+// `config` prints the settings; `config --notes DIR` sets the notes folder (created if missing),
+// and `config --notes ""` clears it.
+function cmdConfig(o) {
+  if (o.notes === true) die('--notes needs a folder path (or "" to clear it)');
+  if (o.notes !== undefined) {
+    const dir = o.notes === "" ? "" : path.resolve(o.notes.replace(/^~(?=$|[\\/])/, os.homedir()));
+    if (dir) {
+      try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { die(`cannot use ${dir} as the notes folder: ${e.code || oneLine(e.message)}`, 1); }
+      if (!fs.statSync(dir).isDirectory()) die(`${dir} is not a folder`);
+    }
+    fs.mkdirSync(HOME, { recursive: true });
+    writeJson(configFile, { ...readConfig(), notes: dir });
+  }
+  print({ ok: true, ...readConfig() });
+}
+// When a patch records the finished design doc and a notes folder is set, the doc is copied
+// there under its own file name. It reports what it did and never fails the patch: the doc in
+// the project is the record, the copy is a convenience.
+function copyDocToNotes(p, next) {
+  const doc = next.finished && next.finished.doc;
+  const { notes } = readConfig();
+  if (!doc || !notes || !isObj(p.finished)) return {}; // only the patch that records the doc copies it
+  try {
+    const src = path.resolve(next.project || ".", doc);
+    if (!fs.statSync(src).isFile()) return { notesError: `${src} is not a file` };
+    fs.mkdirSync(notes, { recursive: true });
+    const dest = path.join(notes, path.basename(src));
+    if (path.resolve(dest) === src) return {};
+    fs.copyFileSync(src, dest);
+    return { notes: dest };
+  } catch (e) { return { notesError: e.code === "ENOENT" ? "the design doc is not written yet; write it, then patch finished again" : oneLine(e.message) }; }
+}
+
 // ---- patch (the agent's only way to write state.json) ----
 // The agent sends only what changed, so the whole state never passes through its context.
 //   null deletes a key, at any level
@@ -919,13 +963,13 @@ function cmdPatch(o) {
   try { bytes = writeJson(file, next); } catch (e) { die(`could not write state.json: ${e.code || oneLine(e.message)}`, 1); }
   // One short line, never the state itself: keeping the state out of the agent's context is the point.
   const qs = next.questions;
-  print({ ok: true, questions: qs.length, open: qs.filter(isOpen).length, handled: Number(next.agent && next.agent.handled) || 0, bytes });
+  print({ ok: true, questions: qs.length, open: qs.filter(isOpen).length, handled: Number(next.agent && next.agent.handled) || 0, bytes, ...copyDocToNotes(p, next) });
 }
 
 const o = parseArgs(process.argv.slice(2));
-const cmds = { new: cmdNew, serve: cmdServe, sessions: cmdSessions, pending: cmdPending, wait: cmdWait, url: cmdUrl, stop: cmdStop, patch: cmdPatch };
+const cmds = { new: cmdNew, serve: cmdServe, sessions: cmdSessions, pending: cmdPending, wait: cmdWait, url: cmdUrl, stop: cmdStop, patch: cmdPatch, config: cmdConfig };
 // own keys only: `toString` and friends are inherited, not subcommands
 // serve --detach is async; an unexpected failure still owes the caller one line, not a stack trace.
 Promise.resolve((Object.hasOwn(cmds, o._[0] ?? "") ? (opts) => { checkFlags(o._[0], opts); return cmds[o._[0]](opts); }
-  : () => die("usage: server.mjs new|serve|sessions|pending|wait|url|stop|patch [--session DIR] ..."))(o))
+  : () => die("usage: server.mjs new|serve|sessions|pending|wait|url|stop|patch|config [--session DIR] ..."))(o))
   .catch((e) => die(oneLine(e && e.message ? e.message : e), 1));

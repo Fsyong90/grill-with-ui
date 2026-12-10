@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { chmodSync, closeSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { connect, createServer } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
@@ -1400,4 +1400,26 @@ test("fonts: the bundled woff2 files are served as fonts; nothing else under /fo
   }
   for (const bad of ["LICENSE-Kalam.txt", "..%2Fserver.mjs", "nope.woff2", ""]) assert.equal((await fetch(s.ready.url + "fonts/" + bad)).status, 404, bad);
   assert.ok(!readFileSync(join(dirname(SERVER), "page.html"), "utf8").includes("fonts.googleapis"), "the page must not ask Google for fonts");
+});
+
+test("config --notes: a finished design doc is copied into the notes folder; a missing doc is reported, never fatal", () => {
+  const proj = tmp("grill-notes-proj-"), vault = join(tmp("grill-notes-vault-"), "Design docs");
+  assert.deepEqual(JSON.parse(run(["config"])), { ok: true, notes: "" });
+  assert.deepEqual(JSON.parse(run(["config", "--notes", vault])), { ok: true, notes: vault });
+  assert.ok(statSync(vault).isDirectory(), "the folder is created");
+  const { session } = JSON.parse(run(["new", "--topic", "Notes", "--doc", "docs/notes-design.md"], { cwd: proj }));
+  const patch = (p) => JSON.parse(spawnSync(process.execPath, [SERVER, "patch", "--session", session], { input: JSON.stringify(p), encoding: "utf8", env }).stdout);
+  const early = patch({ finished: { doc: "docs/notes-design.md", at: new Date().toISOString() } });
+  assert.equal(early.ok, true);
+  assert.match(early.notesError, /not written yet/);
+  mkdirSync(join(proj, "docs"));
+  writeFileSync(join(proj, "docs", "notes-design.md"), "# Notes design\n");
+  const done = patch({ finished: { doc: "docs/notes-design.md", at: new Date().toISOString() } });
+  assert.equal(done.notes, join(vault, "notes-design.md"));
+  assert.equal(readFileSync(done.notes, "utf8"), "# Notes design\n");
+  writeFileSync(done.notes, "edited in the vault");
+  assert.equal(patch({ agent: { status: "waiting" } }).notes, undefined, "a later patch does not copy again");
+  assert.equal(readFileSync(done.notes, "utf8"), "edited in the vault");
+  assert.deepEqual(JSON.parse(run(["config", "--notes", ""])), { ok: true, notes: "" });
+  assert.equal(patch({ finished: { doc: "docs/notes-design.md" } }).notes, undefined, "cleared: no copy");
 });
