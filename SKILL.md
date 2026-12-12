@@ -1,6 +1,9 @@
 ---
 name: asksimi
 description: Run a grilling interview on a local browser page instead of the terminal. Every question is laid out with its recommendation, answerable in any order, with a per-question discussion thread and one "Send to Agent" button. Use when the user says "ask simi", invokes /asksimi with a topic, or says "/asksimi resume".
+metadata:
+  author: Shawn Yong
+  email: yongfs@sea.com
 ---
 
 # asksimi
