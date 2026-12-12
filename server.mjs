@@ -42,6 +42,7 @@ import os from "node:os";
 import tty from "node:tty";
 import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { pickLanIPv4 } from "./lan.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = path.dirname(SELF);
@@ -247,27 +248,9 @@ function imageExt(buf) {
 // A printed URL is a promise the server keeps: the LAN URL is printed only
 // when the server actually listens beyond loopback (--lan or an --host that
 // binds all interfaces). The default stays loopback-only.
-function lanIPv4All() {
-  const out = [];
-  for (const addrs of Object.values(os.networkInterfaces())) {
-    for (const a of addrs || []) {
-      if (a && a.family === "IPv4" && !a.internal) out.push(a.address);
-    }
-  }
-  return out;
-}
-// Prefer the Wi-Fi-style private ranges over VPN/carrier addresses: on a machine
-// with Tailscale the first non-internal IPv4 can be 100.x, not the LAN one.
-function isRFC1918(ip) {
-  if (ip.startsWith("10.")) return true;
-  if (ip.startsWith("192.168.")) return true;
-  const m = ip.match(/^172\.(\d+)\./);
-  if (m) { const n = Number(m[1]); return n >= 16 && n <= 31; }
-  return false;
-}
+// See lan.mjs: physical Wi-Fi/Ethernet beats VPN and virtual adapters.
 function lanIPv4() {
-  const all = lanIPv4All();
-  return all.find(isRFC1918) || all[0] || null;
+  return pickLanIPv4(os.networkInterfaces());
 }
 // Loopback in the forms Node reports it: 127.0.0.1, ::1, and IPv4-mapped ::ffff:127.0.0.1.
 function isLoopbackAddr(addr) {

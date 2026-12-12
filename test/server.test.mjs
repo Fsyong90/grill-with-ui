@@ -6,6 +6,7 @@ import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, r
 import { request } from "node:http";
 import { connect, createServer } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
+import { pickLanIPv4 } from "../lan.mjs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -1092,8 +1093,8 @@ test("serve: loopback by default — no lanUrl in ready or server.json, url prin
 test("serve --lan: ready and server.json carry a tokenized LAN URL; the LAN origin is accepted", async (t) => {
   const all = Object.values(networkInterfaces()).flat().filter((a) => a && a.family === "IPv4" && !a.internal).map((a) => a.address);
   if (!all.length) { t.skip("no LAN IPv4 interface on this machine"); return; }
-  const rfc1918 = (ip) => ip.startsWith("10.") || ip.startsWith("192.168.") || (() => { const m = ip.match(/^172\.(\d+)\./); return !!m && Number(m[1]) >= 16 && Number(m[1]) <= 31; })();
-  const expected = all.find(rfc1918) || all[0]; // RFC 1918 first, so a Tailscale 100.x never wins over Wi-Fi
+  const expected = pickLanIPv4(networkInterfaces()); // ranking rules are unit-tested in lan.test.mjs
+  if (!expected) { t.skip("only link-local IPv4 on this machine"); return; }
   const { session } = newSession(tmp("grill-lan-"));
   const s = await startServe(session, ["--lan"]); t.after(s.stop);
   assert.match(s.ready.url, /^http:\/\/127\.0\.0\.1:\d+\/$/, "the primary URL stays localhost");
